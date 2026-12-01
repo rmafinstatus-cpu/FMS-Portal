@@ -8,6 +8,7 @@
 const DEF = { fms1: "FMS1", fms2: "FMS2" };
 let _names = { ...DEF };
 let _ranges = { fms1: "", fms2: "" };
+let _showRange = true; // Step Settings toggle: "Steps 1-8" jaisa range label dikhana hai ya nahi
 
 export const setFmsNames = (n) => {
   const src = n || {};
@@ -15,7 +16,11 @@ export const setFmsNames = (n) => {
     fms1: (typeof src.fms1 === "string" && src.fms1.trim()) || DEF.fms1,
     fms2: (typeof src.fms2 === "string" && src.fms2.trim()) || DEF.fms2,
   };
+  _showRange = src.showRange !== false; // default ON (pehle jaisa)
 };
+export const showRange = () => _showRange;
+// rng("Steps 1-8", " — ") → " — Steps 1-8"  (toggle OFF ho to "")
+export const rng = (r, prefix) => (_showRange && r ? (prefix || "") + r : "");
 export const getFmsNames = () => ({ ..._names });
 
 // Group-wise step range ("Steps 1-8") — steps move hone par auto update
@@ -39,5 +44,11 @@ export const fmsL = (txt) => {
     .replace(/FMS2(?![\w])/g, _names.fms2);
   if (_ranges.fms1) out = out.replace(/Steps 1-8\b/g, _ranges.fms1);
   if (_ranges.fms2) out = out.replace(/Steps 9-18\b/g, _ranges.fms2);
+  if (!_showRange) {
+    // "(Steps 1-8)" / " — Steps 1-8" / "· Steps 1-8" jaisa range text hata do
+    out = out
+      .replace(/\s*\(\s*(No Steps|Steps? \d+(-\d+)?)\s*\)/g, "")
+      .replace(/\s*[—·-]\s*(No Steps|Steps? \d+(-\d+)?)\b/g, "");
+  }
   return out;
 };
