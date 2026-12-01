@@ -9,7 +9,7 @@ import { RMA_LOGO, BRAND_NAME, BRAND_SHORT } from "./brandLogo";
 import { db as _fbDb } from "./firebase";
 import { doc as _fsDoc, onSnapshot as _fsOnSnapshot, setDoc as _fsSetDoc } from "firebase/firestore";
 import { requireAdminPassword, guardAdmin } from "./AdminGate";
-import { FN, fmsL, setFmsNames, setFmsRanges } from "./fmsNames";
+import { FN, fmsL, setFmsNames, setFmsRanges, showRange, rng } from "./fmsNames";
 
 // ── FMS GROUP (step kis FMS tab me DIKHE) — sirf display ke liye ──────────
 //  Step Settings me kisi bhi step ko kisi bhi FMS me "Move" kar sakte hain.
@@ -23,6 +23,9 @@ const stepGroup=(s,origin)=>{const g=s&&s.group;if(!g||g===origin)return origin;
 const groupSteps=(g,f1,f2)=>({f1:(f1||[]).filter(s=>stepGroup(s,"fms1")===g),f2:(f2||[]).filter(s=>stepGroup(s,"fms2")===g)});
 const rangeLabel=(arr)=>{if(!arr||!arr.length)return "No Steps";const ids=arr.map(s=>s.id).sort((a,b)=>a-b);return ids.length===1?"Step "+ids[0]:"Steps "+ids[0]+"-"+ids[ids.length-1];};
 const groupRange=(g,f1,f2)=>{const x=groupSteps(g,f1,f2);return rangeLabel([...x.f1,...x.f2]);};
+// Cross-FMS link: step.nextLinkFms = "fms1"/"fms2" (sirf tab set hota hai jab link DOOSRI list ke step par ho)
+// Same-list link me ye field nahi hota → purane saare links bilkul pehle jaise chalte hain.
+const linkTarget=(step,origin)=>{if(!step||step.nextLink==null)return null;const f=step.nextLinkFms;return {fms:(f==="fms1"||f==="fms2")?f:origin,id:step.nextLink};};
 const groupName=(g,extraList)=>g==="fms1"||g==="fms2"?FN(g):(((extraList||_extraList||[]).find(f=>"extra_"+f.id===g)||{}).name||g);
 // -- RESPONSIVE HOOK ----------------------------------------------
 function useBreakpoint() {
@@ -1892,6 +1895,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   const updFms1=(stepId,field,val)=>{
     let fms1SheetSync=null; // agar step Completed hua, is turn ke baad webhook bhejna hai
     setData(p=>{
+      let _crossBankFms2=null; // FMS1 → FMS2 cross link ho to bank-wise planned dates
       const updStep={...p.fms1[stepId],[field]:val};
       // Auto actual date when Completed
       if(field==="status"&&val==="Completed"&&!updStep.actual){updStep.actual=todayStr();}
@@ -1910,7 +1914,16 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
             const idx=allIds.indexOf(stepId);
             if(idx>=0&&idx<allIds.length-1) nextId=allIds[idx+1];
           }
-          if(nextId!=null&&(!newFms1[nextId]||!newFms1[nextId].planned)){
+          const _lt=linkTarget(curStep,"fms1");
+          if(_lt&&_lt.fms==="fms2"){
+            // FMS1 step → FMS2 step link: har bank me us step ki Planned date (khali ho to) set
+            const _bks=(p.form2Data&&p.form2Data.banks)||[];
+            if(_bks.length){
+              const nbf={...(p.bankFms2||{})};
+              _bks.forEach((_,bi)=>{const bd=nbf[bi]||{};if(!bd[nextId]||!bd[nextId].planned)nbf[bi]={...bd,[nextId]:{...(bd[nextId]||{}),planned:autoActual}};});
+              _crossBankFms2=nbf;
+            }
+          } else if(nextId!=null&&(!newFms1[nextId]||!newFms1[nextId].planned)){
             newFms1={...newFms1,[nextId]:{...(newFms1[nextId]||{}),planned:autoActual}};
           }
         }
@@ -1929,7 +1942,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           remarks: updStep.remarks || "",
         };
       }
-      return {...p,fms1:newFms1};
+      return _crossBankFms2?{...p,fms1:newFms1,bankFms2:_crossBankFms2}:{...p,fms1:newFms1};
     });
     if(fms1SheetSync){
       sendToRawDataSheet("FMS1_UPDATE",fms1SheetSync).then(resp=>{
@@ -1974,6 +1987,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   const updBankFms2=(bankIdx,stepId,field,val)=>{
     let fms2SheetSync=null; // status change hote hi sheet-sync payload taiyar karo (bhejna setData ke bahar)
     setData(p=>{
+      let _crossFms1=null; // FMS2 → FMS1 cross link ho to FMS1 planned date
       const prevBank=p.bankFms2[bankIdx]||{};
       const updStep={...(prevBank[stepId]||{}),[field]:val};
       if(field==="status"&&val==="Completed"&&!updStep.actual){updStep.actual=todayStr();}
@@ -1992,7 +2006,12 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
             const idx=allIds.indexOf(stepId);
             if(idx>=0&&idx<allIds.length-1) nextId=allIds[idx+1];
           }
-          if(nextId!=null&&(!newBank[nextId]||!newBank[nextId].planned)){
+          const _lt=linkTarget(curStep,"fms2");
+          if(_lt&&_lt.fms==="fms1"){
+            // FMS2 step → FMS1 step link: project ke FMS1 step ki Planned date (khali ho to) set
+            const f1=p.fms1||{};
+            if(!f1[nextId]||!f1[nextId].planned) _crossFms1={...f1,[nextId]:{...(f1[nextId]||{}),planned:autoActual}};
+          } else if(nextId!=null&&(!newBank[nextId]||!newBank[nextId].planned)){
             newBank={...newBank,[nextId]:{...(newBank[nextId]||{}),planned:autoActual}};
           }
         }
@@ -2019,7 +2038,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           };
         }
       }
-      return {...p,bankFms2:{...p.bankFms2,[bankIdx]:newBank}};
+      return _crossFms1?{...p,fms1:_crossFms1,bankFms2:{...p.bankFms2,[bankIdx]:newBank}}:{...p,bankFms2:{...p.bankFms2,[bankIdx]:newBank}};
     });
     if(fms2SheetSync){
       sendToRawDataSheet("FMS2_UPDATE",fms2SheetSync).then(resp=>{
@@ -2228,9 +2247,9 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   ]:[
     {key:"response",label:"Response"},
     {key:"reports",label:"Reports"},
-    {key:"fms1",label:FN("fms1")+" — "+groupRange("fms1",fms1Steps,fms2Steps),color:"#F59E0B"},
-    {key:"fms2",label:FN("fms2")+" — "+groupRange("fms2",fms1Steps,fms2Steps),locked:!data.form2Submitted&&groupSteps("fms2",fms1Steps,fms2Steps).f1.length===0,color:"#2196F3"},
-    ...(extraFms||[]).map(fms=>{const gx=groupSteps("extra_"+fms.id,fms1Steps,fms2Steps);return {key:"extra_"+fms.id,label:fms.name+" — "+stepsRange([...(fms.steps||[]),...gx.f1,...gx.f2]),color:fms.color||"#8B5CF6",isExtraFms:true,fmsData:fms};}),
+    {key:"fms1",label:FN("fms1")+rng(groupRange("fms1",fms1Steps,fms2Steps)," — "),color:"#F59E0B"},
+    {key:"fms2",label:FN("fms2")+rng(groupRange("fms2",fms1Steps,fms2Steps)," — "),locked:!data.form2Submitted&&groupSteps("fms2",fms1Steps,fms2Steps).f1.length===0,color:"#2196F3"},
+    ...(extraFms||[]).map(fms=>{const gx=groupSteps("extra_"+fms.id,fms1Steps,fms2Steps);return {key:"extra_"+fms.id,label:fms.name+rng(stepsRange([...(fms.steps||[]),...gx.f1,...gx.f2])," — "),color:fms.color||"#8B5CF6",isExtraFms:true,fmsData:fms};}),
     {key:"timeline",label:"Timeline"},
     {key:"stepdash",label:"Step Dashboard"},
     {key:"info",label:"Project Info"},
@@ -2297,7 +2316,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       {fms1Done&&!data.form2Submitted&&(
         <div style={{background:"linear-gradient(135deg,#FFF8E7,#FEF3C7)",border:"1.5px solid #FCD34D",borderRadius:12,padding:isMob?"12px 14px":"14px 20px",marginBottom:18,display:"flex",alignItems:"center",gap:12,flexWrap:isMob?"wrap":"nowrap"}}>
           <Ic n="bell" s={20} c="#92650A"/>
-          <div style={{flex:1}}><div style={{fontWeight:800,color:"#92650A",fontSize:14}}>{fmsL("FMS1 100% Complete! · ")}{stepsRange(fms1Steps)}</div><div style={{fontSize:12,color:"#78350F",marginTop:2}}>All {fms1Steps.length}{fmsL(" steps done. Submit Form 2 to activate FMS2 bank-wise processing.")}</div></div>
+          <div style={{flex:1}}><div style={{fontWeight:800,color:"#92650A",fontSize:14}}>{fmsL("FMS1 100% Complete!")}{rng(stepsRange(fms1Steps)," · ")}</div><div style={{fontSize:12,color:"#78350F",marginTop:2}}>All {fms1Steps.length}{fmsL(" steps done. Submit Form 2 to activate FMS2 bank-wise processing.")}</div></div>
           {canEdit&&<button style={btn("warning")} onClick={()=>setShowForm2(true)}><Ic n="bank" s={14} c="#fff"/> Submit Now</button>}
         </div>
       )}
@@ -2361,7 +2380,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                           <div style={{width:6,height:6,borderRadius:"50%",background:it.color}}/>
                           <span style={{fontSize:10,fontWeight:800,color:it.darkColor}}>{it.label}</span>
                         </div>
-                        <div style={{fontSize:11,color:C.muted,marginBottom:2}}>{it.range}</div>
+                        {showRange()&&<div style={{fontSize:11,color:C.muted,marginBottom:2}}>{it.range}</div>}
                         <div style={{fontSize:10,color:C.muted}}>{it.steps.length} steps</div>
                       </div>
                       {/* Ring */}
@@ -2649,7 +2668,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
               <div style={{padding:"12px 20px",background:fmsColor+"11",borderBottom:"1px solid "+fmsColor+"33",display:"flex",alignItems:"center",gap:10}}>
                 <div style={{width:10,height:10,borderRadius:"50%",background:fmsColor}}/>
                 <span style={{fontWeight:700,fontSize:13,color:fmsColor}}>{fmsData.name}</span>
-                <span style={{fontSize:11,color:C.muted}}>· {stepsRange(fmsSteps)} · {fmsSteps.length} steps</span>
+                <span style={{fontSize:11,color:C.muted}}>{showRange()?"· "+stepsRange(fmsSteps)+" ":""}· {fmsSteps.length} steps</span>
               </div>
               <StepTracker stepDef={fmsSteps} stepData={fmsStepData} color={fmsColor} onChange={updExtraFms} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin}/>
               {renderGroupTrackers("extra_"+fmsId,fmsColor,false)}
@@ -4429,7 +4448,7 @@ function UserInbox({messages,currentUser,onMarkRead,onMarkAllRead,onDeleteMsg,on
 
 
 // -- SETTINGS PANEL --------------------------------------------
-function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,onUpdateExtraFms,onRenameFms,onBack}){
+function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,onUpdateExtraFms,onRenameFms,onToggleRange,onBack}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const [activeTab,setActiveTab]=useState("fms1");
@@ -4508,10 +4527,26 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
     if(isNaN(newId)||newId<=0){setIdErrors(p=>({...p,[ek]:"Positive number only"}));return;}
     if(row.arr.some(s=>s.id!==oldId&&s.id===newId)){setIdErrors(p=>({...p,[ek]:"No."+newId+" already used"}));return;}
     setIdErrors(p=>({...p,[ek]:""}));
-    row.upd(prev=>prev.map(s=>{const u={...s};if(s.id===oldId)u.id=newId;if(s.nextLink===oldId)u.nextLink=newId;return u;}));
+    const o=row.origin;
+    // apni list: same-list links update (cross link wale nahi — wo doosri list ke step ko point karte hain)
+    row.upd(prev=>prev.map(s=>{const u={...s};if(s.id===oldId)u.id=newId;if(s.nextLink===oldId&&(o==="extra"||linkTarget(s,o).fms===o))u.nextLink=newId;return u;}));
+    // doosri list ke jo steps is step se cross-linked hain
+    if(o==="fms1"||o==="fms2"){
+      const other=o==="fms1"?ORIGINS.fms2:ORIGINS.fms1;
+      if(other.arr.some(s=>s.nextLinkFms===o&&s.nextLink===oldId)) other.upd(prev=>prev.map(s=>s.nextLinkFms===o&&s.nextLink===oldId?{...s,nextLink:newId}:s));
+    }
   };
   const editStepName=(row,name)=>row.upd(prev=>prev.map(s=>s.id===row.step.id?{...s,name}:s));
-  const editNextLink=(row,val)=>{const linkId=val===""?null:parseInt(val,10);row.upd(prev=>prev.map(s=>s.id===row.step.id?{...s,nextLink:linkId}:s));};
+  // value: "" (no link) | "12" (same list) | "fms2:9" (cross-FMS link)
+  const editNextLink=(row,val)=>{
+    let linkId=null,linkFms=null;
+    if(val!==""){if(String(val).includes(":")){const [f,i]=String(val).split(":");linkFms=f;linkId=parseInt(i,10);}else linkId=parseInt(val,10);}
+    row.upd(prev=>prev.map(s=>{
+      if(s.id!==row.step.id) return s;
+      const {nextLinkFms,...rest}=s;
+      return (linkFms&&linkFms!==row.origin)?{...rest,nextLink:linkId,nextLinkFms:linkFms}:{...rest,nextLink:linkId};
+    }));
+  };
 
   // -- Step ko doosre FMS me MOVE karo — sirf "group" badalta hai, origin list/data/sheet-sync same
   const moveToFms=(row,target)=>{
@@ -4532,7 +4567,15 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
       return arr;
     });
   };
-  const deleteStep=(row)=>{const stepId=row.step.id;row.upd(prev=>prev.filter(s=>s.id!==stepId).map(s=>s.nextLink===stepId?{...s,nextLink:null}:s));};
+  const deleteStep=(row)=>{
+    const stepId=row.step.id;const o=row.origin;
+    const unlink=(s)=>{const {nextLinkFms,...rest}=s;return {...rest,nextLink:null};};
+    row.upd(prev=>prev.filter(s=>s.id!==stepId).map(s=>s.nextLink===stepId&&(o==="extra"||linkTarget(s,o).fms===o)?unlink(s):s));
+    if(o==="fms1"||o==="fms2"){
+      const other=o==="fms1"?ORIGINS.fms2:ORIGINS.fms1;
+      if(other.arr.some(s=>s.nextLinkFms===o&&s.nextLink===stepId)) other.upd(prev=>prev.map(s=>s.nextLinkFms===o&&s.nextLink===stepId?unlink(s):s));
+    }
+  };
   // Up/Down — isi tab me dikh rahe same-origin steps ke beech swap (hidden/moved steps skip)
   const moveStep=(row,dir)=>row.upd(prev=>{
     const g=activeTabObj.key;
@@ -4616,7 +4659,7 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
                 <span style={{display:"block",lineHeight:1.2}}>{t.label}</span>
                 {/* Dynamic step range — auto-computed */}
                 <span style={{display:"block",fontSize:9,fontWeight:isAct?700:500,color:isAct?t.color:C.muted,opacity:0.8,marginTop:1}}>
-                  {range} — {t.steps.length} step{t.steps.length!==1?"s":""}
+                  {showRange()?range+" — ":""}{t.steps.length} step{t.steps.length!==1?"s":""}
                 </span>
               </button>
             );
@@ -4670,6 +4713,19 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
         </div>
       )}
 
+      {/* -- "Steps 1-8" range label ON/OFF (poore portal me) -- */}
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12,padding:"8px 14px",background:"#F8FAFC",borderRadius:10,border:"1px solid "+C.border,flexWrap:"wrap"}}>
+        <span style={{fontSize:12,fontWeight:700,color:C.text}}>Step range label dikhana hai?</span>
+        <span style={{fontSize:11,color:C.muted}}>(jaise "{FN("fms1")} — Steps 1-8")</span>
+        <button onClick={()=>onToggleRange&&onToggleRange(!showRange())}
+          style={{marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:8,padding:"5px 12px",borderRadius:20,border:"1.5px solid "+(showRange()?"#16A34A":"#CBD5E1"),background:showRange()?"#DCFCE7":"#fff",color:showRange()?"#166534":C.muted,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>
+          <span style={{width:28,height:16,borderRadius:10,background:showRange()?"#16A34A":"#CBD5E1",position:"relative",display:"inline-block",transition:"all .15s"}}>
+            <span style={{position:"absolute",top:2,left:showRange()?14:2,width:12,height:12,borderRadius:"50%",background:"#fff",transition:"all .15s"}}/>
+          </span>
+          {showRange()?"ON — dikh raha hai":"OFF — chhupa hua"}
+        </button>
+      </div>
+
       {/* -- FMS1 / FMS2 naam edit (rename) -- */}
       {activeTabObj?.isBuiltin&&(
         <div style={{display:"flex",gap:10,marginBottom:14,padding:"10px 14px",background:accentLight,borderRadius:10,border:"1px solid "+accentBorder,alignItems:"center",flexWrap:"wrap"}}>
@@ -4702,7 +4758,7 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
       <div style={{background:accentLight,border:"1px solid "+accentBorder,borderRadius:10,padding:"9px 14px",marginBottom:14,display:"flex",alignItems:"center",gap:10,fontSize:12,color:accentText}}>
         <Ic n="info" s={14} c={accentColor}/>
         <span>
-          <strong>{activeTabObj?.label}</strong> — {steps.length} step{steps.length!==1?"s":""} — {getStepRange(steps)} — Changes apply everywhere instantly
+          <strong>{activeTabObj?.label}</strong> — {steps.length} step{steps.length!==1?"s":""}{rng(getStepRange(steps)," — ")} — Changes apply everywhere instantly
         </span>
       </div>
 
@@ -4760,12 +4816,24 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
                 </div>
                 {/* Next Link */}
                 {!isMob&&<div style={{display:"flex",flexDirection:"column",gap:2}}>
-                  <select style={{...sel,fontSize:12,padding:"6px 8px",borderColor:step.nextLink?accentColor:C.border,background:step.nextLink?accentLight:"#FAFBFF",color:step.nextLink?accentText:C.muted,fontWeight:step.nextLink?700:400}}
-                    value={step.nextLink??""} onChange={e=>editNextLink(row,e.target.value)}>
-                    <option value="">— No link</option>
-                    {otherSteps.map(s=><option key={s.id} value={s.id}>Step {s.id}: {s.name.slice(0,26)}{s.name.length>26?"...":""}</option>)}
-                  </select>
-                  {step.nextLink&&<div style={{fontSize:9,color:accentText,paddingLeft:2}}>✓ Actual → Step {step.nextLink} Planned</div>}
+                  {(()=>{
+                    const lt=row.origin==="extra"?(step.nextLink!=null?{fms:"extra",id:step.nextLink}:null):linkTarget(step,row.origin);
+                    const cross=lt&&row.origin!=="extra"&&lt.fms!==row.origin;
+                    const curVal=step.nextLink==null?"":(cross?lt.fms+":"+step.nextLink:String(step.nextLink));
+                    const crossO=row.origin==="fms1"?ORIGINS.fms2:row.origin==="fms2"?ORIGINS.fms1:null;
+                    const optTxt=(s)=>"Step "+s.id+": "+s.name.slice(0,26)+(s.name.length>26?"...":"");
+                    return(<>
+                      <select style={{...sel,fontSize:12,padding:"6px 8px",borderColor:step.nextLink?accentColor:C.border,background:step.nextLink?accentLight:"#FAFBFF",color:step.nextLink?accentText:C.muted,fontWeight:step.nextLink?700:400}}
+                        value={curVal} onChange={e=>editNextLink(row,e.target.value)}>
+                        <option value="">— No link</option>
+                        {crossO?(<>
+                          <optgroup label={FN(row.origin)+" steps"}>{otherSteps.map(s=><option key={"o"+s.id} value={String(s.id)}>{optTxt(s)}</option>)}</optgroup>
+                          <optgroup label={FN(crossO.key)+" steps"}>{crossO.arr.map(s=><option key={"x"+s.id} value={crossO.key+":"+s.id}>{optTxt(s)}</option>)}</optgroup>
+                        </>):otherSteps.map(s=><option key={s.id} value={s.id}>{optTxt(s)}</option>)}
+                      </select>
+                      {step.nextLink&&<div style={{fontSize:9,color:accentText,paddingLeft:2}}>✓ Actual → Step {step.nextLink}{cross?" ("+FN(lt.fms)+(lt.fms==="fms2"?", har bank":"")+")":""} Planned</div>}
+                    </>);
+                  })()}
                 </div>}
                 {/* Sub-steps toggle */}
                 {!isMob && (
@@ -4836,12 +4904,16 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
 
       {/* Chain preview */}
       <div style={{marginTop:20,background:"#F8FAFC",border:"1px solid "+C.border,borderRadius:12,padding:"16px 20px"}}>
-        <div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:10}}>Auto-date Chain Preview — {activeTabObj?.label} — {getStepRange(steps)}</div>
+        <div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:10}}>Auto-date Chain Preview — {activeTabObj?.label}{rng(getStepRange(steps)," — ")}</div>
         <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:4}}>
-          {steps.map(step=>{
-            const linked=steps.find(s=>s.id===step.nextLink);
+          {rows.map(row=>{
+            const step=row.step;
+            const lt=row.origin==="extra"?(step.nextLink!=null?{fms:"extra",id:step.nextLink}:null):linkTarget(step,row.origin);
+            const tArr=!lt?[]:lt.fms==="extra"?row.arr:ORIGINS[lt.fms].arr;
+            const linked=lt?tArr.find(s=>s.id===lt.id):null;
+            const crossTxt=lt&&row.origin!=="extra"&&lt.fms!==row.origin?" ("+FN(lt.fms)+")":"";
             return(
-              <div key={step.id} style={{display:"flex",alignItems:"center",gap:4}}>
+              <div key={row.origin+":"+step.id} style={{display:"flex",alignItems:"center",gap:4}}>
                 <div style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"6px 10px",background:accentLight,border:"1.5px solid "+accentBorder,borderRadius:8,minWidth:60,textAlign:"center"}}>
                   <span style={{fontSize:10,fontWeight:800,color:accentText}}>S{step.id}</span>
                   <span style={{fontSize:9,color:C.muted,marginTop:1}}>{step.name.split(" ").slice(0,2).join(" ").slice(0,12)}</span>
@@ -4850,7 +4922,7 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
                 {step.nextLink!=null&&linked?(
                   <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:1}}>
                     <svg width="20" height="16" viewBox="0 0 24 24" fill="none" stroke={accentColor} strokeWidth="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-                    <span style={{fontSize:8,color:accentText,fontWeight:600,whiteSpace:"nowrap"}}>→S{step.nextLink}</span>
+                    <span style={{fontSize:8,color:accentText,fontWeight:600,whiteSpace:"nowrap"}}>→S{step.nextLink}{crossTxt}</span>
                   </div>
                 ):(
                   <div style={{width:16,display:"flex",alignItems:"center",justifyContent:"center"}}>
@@ -8919,8 +8991,17 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
         const updStep={...(prev[stepId]||{}),status:"Completed",actual:(prev[stepId]&&prev[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
         let nf={...prev,[stepId]:updStep};
         const nx=_nextStepId(fms1Steps,stepId);
+        const _lt=linkTarget(fms1Steps.find(s=>s.id===stepId),"fms1");
+        if(_lt&&_lt.fms==="fms2"){
+          // FMS1 → FMS2 cross link: har bank me planned date
+          const _bks=(c.form2Data&&c.form2Data.banks)||[];
+          const nbf={...(c.bankFms2||{})};
+          _bks.forEach((_,bi)=>{const bd=nbf[bi]||{};if(!bd[nx]||!bd[nx].planned)nbf[bi]={...bd,[nx]:{...(bd[nx]||{}),planned:today}};});
+          await onSaveCase(_bks.length?{...c,fms1:nf,bankFms2:nbf}:{...c,fms1:nf});
+        } else {
         if(nx!=null&&(!nf[nx]||!nf[nx].planned)) nf={...nf,[nx]:{...(nf[nx]||{}),planned:today}};
         await onSaveCase({...c,fms1:nf});
+        }
         logActivity(c,"FMS1",null,t.step.name,"Step Completed");
         sendToRawDataSheet("FMS1_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",stepName:t.step.name||"",stepNumber:stepId,doer:uname,actual:updStep.actual,remarks:finalRemarks}).then(resp=>{
           if(!resp||resp.success===false) console.error("⚠ FMS1 sheet sync (My Tasks) failed:",resp&&resp.error);
@@ -8932,8 +9013,16 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
         const updStep={...(prevBank[stepId]||{}),status:"Completed",actual:(prevBank[stepId]&&prevBank[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
         let nb={...prevBank,[stepId]:updStep};
         const nx=_nextStepId(fms2Steps,stepId);
+        const _lt=linkTarget(fms2Steps.find(s=>s.id===stepId),"fms2");
+        if(_lt&&_lt.fms==="fms1"){
+          // FMS2 → FMS1 cross link: project ki FMS1 planned date
+          const f1=c.fms1||{};
+          const nf1=(!f1[nx]||!f1[nx].planned)?{...f1,[nx]:{...(f1[nx]||{}),planned:today}}:f1;
+          await onSaveCase({...c,fms1:nf1,bankFms2:{...allBanks,[bi]:nb}});
+        } else {
         if(nx!=null&&(!nb[nx]||!nb[nx].planned)) nb={...nb,[nx]:{...(nb[nx]||{}),planned:today}};
         await onSaveCase({...c,bankFms2:{...allBanks,[bi]:nb}});
+        }
         logActivity(c,"FMS2",t.bankLabel,t.step.name,"Step Completed");
         sendToRawDataSheet("FMS2_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",bankLabel:t.bankLabel,stepNumber:stepId,doer:uname,actual:updStep.actual,status:mapFms2StatusForSheet("Completed"),remarks:finalRemarks}).then(resp=>{
           if(!resp||resp.success===false) console.error("⚠ FMS2 sheet sync (My Tasks) failed:",resp&&resp.error);
@@ -9255,6 +9344,7 @@ const updateFms2Steps = (fn) => {
   setValidExtraKeys(extraFms);
   setFmsRanges({fms1:groupRange("fms1",fms1Steps,fms2Steps),fms2:groupRange("fms2",fms1Steps,fms2Steps)});
   const renameFms=(key,name)=>{ if(firestoreSaveFmsNames) return firestoreSaveFmsNames({[key]:name}); };
+  const toggleRange=(on)=>{ if(firestoreSaveFmsNames) return firestoreSaveFmsNames({showRange:!!on}); };
   const updateMessages=(fn)=>{setMessagesState(prev=>{const next=fn(prev);setMessages(()=>next);return next;});};
   const sendMessage = async (msg) => {
   await firestoreSendMsg(msg);
@@ -9563,7 +9653,7 @@ const updateProjectStatusCfg = (newCfg) => {
     {page==="inbox"&&<UserInbox messages={firestoreMessages||[]} currentUser={currentUser} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} onBack={()=>nav("dashboard")} cases={cases} onNavigate={nav}/>}
     {page.startsWith("dash_")&&(()=>{const dashId=page.replace("dash_","");const dash=dashboards.find(d=>d.id===dashId);return dash?<CustomDashView dash={dash} cases={cases} onNavigate={nav} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} isAdmin={isAdmin}/>:null;})()}
     {page==="admin"&&isAdmin&&<AdminPanel onBack={()=>nav("dashboard")} cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} messages={firestoreMessages} onSendMessage={sendMessage} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} currentUser={currentUser} firestoreUsers={firestoreUsers} onAddUser={G(firestoreAddUser,"User add karne",true)} onUpdateUser={G(firestoreUpdateUser,"User edit karne",true)} onDeleteUser={G(firestoreDeleteUser,"User delete karne",true)} dashboards={dashboards} reportsCfg={reportsCfg} onRestoreBackup={G(handleRestoreBackup,"Backup restore karne",true)} onUpdateProjectStatus={G(updateProjectStatusCfg,"Project status change karne")}/>}
-    {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onBack={()=>nav("dashboard")}/>}
+    {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onBack={()=>nav("dashboard")}/>}
     {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
     {pwdModalEl}
   </MobileShell>
@@ -9913,7 +10003,7 @@ const unread=myMsgs.filter(m=>!m.read).length;
 />}
         {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
         {page==="dashbuilder"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16}}>Admin Only</div></div>)}
-        {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onBack={()=>nav("dashboard")}/>}
+        {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onBack={()=>nav("dashboard")}/>}
         {page==="settings"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>Settings is restricted to administrators.</div></div>)}
         {page==="admin"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>This page is restricted to administrators.</div></div>)}
       </main>
