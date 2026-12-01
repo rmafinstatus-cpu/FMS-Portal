@@ -8,6 +8,7 @@
 const DEF = { fms1: "FMS1", fms2: "FMS2" };
 let _names = { ...DEF };
 let _ranges = { fms1: "", fms2: "" };
+let _hideBankBar = false; // moved bank-wise steps ka Bank list + bank header chhupana (sirf display)
 let _showRange = true; // Step Settings toggle: "Steps 1-8" jaisa range label dikhana hai ya nahi
 
 export const setFmsNames = (n) => {
@@ -17,7 +18,9 @@ export const setFmsNames = (n) => {
     fms2: (typeof src.fms2 === "string" && src.fms2.trim()) || DEF.fms2,
   };
   _showRange = src.showRange !== false; // default ON (pehle jaisa)
+  _hideBankBar = src.hideBankBar === true; // default OFF (pehle jaisa)
 };
+export const hideBankBar = () => _hideBankBar;
 export const showRange = () => _showRange;
 // rng("Steps 1-8", " — ") → " — Steps 1-8"  (toggle OFF ho to "")
 export const rng = (r, prefix) => (_showRange && r ? (prefix || "") + r : "");
