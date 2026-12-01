@@ -9,7 +9,7 @@ import { RMA_LOGO, BRAND_NAME, BRAND_SHORT } from "./brandLogo";
 import { db as _fbDb } from "./firebase";
 import { doc as _fsDoc, onSnapshot as _fsOnSnapshot, setDoc as _fsSetDoc } from "firebase/firestore";
 import { requireAdminPassword, guardAdmin } from "./AdminGate";
-import { FN, fmsL, setFmsNames, setFmsRanges, showRange, rng } from "./fmsNames";
+import { FN, fmsL, setFmsNames, setFmsRanges, showRange, rng, hideBankBar } from "./fmsNames";
 
 // ── FMS GROUP (step kis FMS tab me DIKHE) — sirf display ke liye ──────────
 //  Step Settings me kisi bhi step ko kisi bhi FMS me "Move" kar sakte hain.
@@ -1251,7 +1251,7 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
 }
 
 // BANK-WISE FMS2 STEP TRACKER (new — per bank)
-function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s,currentUser,isAdmin=false,onSyncToSheet,onLogActivity}){
+function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s,currentUser,isAdmin=false,onSyncToSheet,onLogActivity,hideBankBar:hideBar=false}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const fms2Steps=f2s||getFms2Steps();
@@ -1262,8 +1262,8 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
 
   return(
     <div style={{padding:"20px"}}>
-      {/* Bank selector tabs */}
-      <div style={{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap"}}>
+      {/* Bank selector tabs — hideBar ho to sirf chhupta hai, steps pehle bank (selBank) par hi kaam karte hain */}
+      {!hideBar&&<div style={{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap"}}>
         {banks.map((b,i)=>(
           <button key={i} onClick={()=>{setSelBank(i);setExp(null);}} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"10px 16px",borderRadius:10,border:"2px solid "+(selBank===i?C.accent:C.border),background:selBank===i?"#EFF6FF":"#fff",cursor:"pointer",fontFamily:"inherit",minWidth:130,transition:"all 0.15s"}}>
             <span style={{fontWeight:800,fontSize:12,color:selBank===i?C.accent:C.text}}>{b.bank}</span>
@@ -1274,10 +1274,10 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
             </div>
           </button>
         ))}
-      </div>
+      </div>}
 
       {/* Selected bank header */}
-      <div style={{background:"linear-gradient(135deg,#EFF6FF,#DBEAFE)",border:"1px solid #BFDBFE",borderRadius:10,padding:"12px 16px",marginBottom:16,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+      {!hideBar&&<div style={{background:"linear-gradient(135deg,#EFF6FF,#DBEAFE)",border:"1px solid #BFDBFE",borderRadius:10,padding:"12px 16px",marginBottom:16,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div>
           <div style={{fontWeight:800,fontSize:14,color:C.primary}}><Ic n="bank" s={14} c={C.primary}/> {banks[selBank].bank}</div>
           <div style={{fontSize:12,color:C.muted,marginTop:2}}>Branch: {banks[selBank].branch} | RM: {banks[selBank].rm} | Rs.{banks[selBank].amount} Cr</div>
@@ -1286,7 +1286,7 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
           <div style={{fontSize:20,fontWeight:900,color:bankPct[selBank]>=75?"#166534":bankPct[selBank]>=40?C.accent:C.warning}}>{bankPct[selBank]}%</div>
           <div style={{fontSize:10,color:C.muted}}>{fmsL("FMS2 Complete")}</div>
         </div>
-      </div>
+      </div>}
 
       {/* Steps for selected bank */}
       {fms2Steps.map((step)=>{
@@ -1984,11 +1984,61 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       }
     });
   };
+  // "All banks" wale step (Step Settings me tick) — ek bank me jo bhi set karo
+  // (status, dates, remarks, lock) wo project ke SAARE banks me set hota hai.
+  // Skip: jis bank par project "Drop Project" ho chuka hai, aur jahan ye step
+  // pehle se locked hai (lock/unlock khud status match hone par hi copy hota hai).
+  const LOCK_FIELDS=["locked","doneBy","lockedAt"];
+  const allBankTargets=(p,bankIdx,stepId,field,val)=>{
+    const stepDef=fms2Steps.find(s=>s.id===stepId);
+    const banksArr=(p.form2Data&&p.form2Data.banks)||[];
+    const t=[bankIdx];
+    if(!stepDef||!stepDef.allBanks||banksArr.length<2) return t;
+    const srcStep=((p.bankFms2||{})[bankIdx]||{})[stepId]||{};
+    const srcStatus=field==="status"?val:(srcStep.status||"Pending");
+    banksArr.forEach((_,bi)=>{
+      if(bi===bankIdx) return;
+      const bd=(p.bankFms2||{})[bi]||{};
+      if(Object.entries(bd).some(([sid,x])=>x&&x.status==="Drop Project"&&Number(sid)!==stepId)) return;
+      const sd=bd[stepId]||{};
+      if(LOCK_FIELDS.includes(field)){
+        if((sd.status||"Pending")!==srcStatus) return;
+        // lock karte waqt: pehle se locked bank ka doneBy/date mat badlo; unlock (locked=false) sab matching banks par
+        if(!(field==="locked"&&val===false)&&sd.locked===true) return;
+      }
+      else if(sd.locked===true) return;
+      t.push(bi);
+    });
+    return t;
+  };
+  const sendFms2Sync=(payloads)=>{
+    if(!payloads.length) return;
+    // ek-ek karke bhejo (Apps Script "busy" na ho) — pehle wale bank ka result hi warning me dikhta hai, baaki console me
+    (async()=>{
+      for(let i=0;i<payloads.length;i++){
+        const resp=await sendToRawDataSheet("FMS2_UPDATE",payloads[i]);
+        if(!resp){
+          console.error("⚠ FMS2 sheet sync — no response received (wrong URL or network failure).",payloads[i].bankLabel);
+          setSheetSyncWarning("FMS2 sheet sync failed — no response from webhook. Check the URL in Admin → Sheet Webhook.");
+        } else if(resp.success===false){
+          console.error("⚠ FMS2 sheet sync FAILED — Apps Script error: "+resp.error,payloads[i].bankLabel);
+          setSheetSyncWarning("FMS2 sheet sync failed"+(payloads.length>1?" ("+payloads[i].bankLabel+")":"")+": "+resp.error+" — check whether the Client Job Code and Bank Name are correct.");
+        } else {
+          console.log("FMS2 sheet sync OK — bank:",payloads[i].bankLabel,"row:",resp.row,"doerCol:",resp.doerCol,"actualCol:",resp.actualCol,"statusCol:",resp.statusCol,"remarkCol:",resp.remarkCol);
+          if(i===0) setSheetSyncWarning("");
+        }
+      }
+    })();
+  };
   const updBankFms2=(bankIdx,stepId,field,val)=>{
-    let fms2SheetSync=null; // status change hote hi sheet-sync payload taiyar karo (bhejna setData ke bahar)
+    let fms2SheetSyncs=[]; // status change hote hi sheet-sync payloads taiyar karo (bhejna setData ke bahar)
     setData(p=>{
-      let _crossFms1=null; // FMS2 → FMS1 cross link ho to FMS1 planned date
-      const prevBank=p.bankFms2[bankIdx]||{};
+      fms2SheetSyncs=[];
+      let curFms1=p.fms1||{};let fms1Changed=false; // FMS2 → FMS1 cross link ho to FMS1 planned date
+      const nextBankFms2={...(p.bankFms2||{})};
+      const curStep=fms2Steps.find(s=>s.id===stepId);
+      allBankTargets(p,bankIdx,stepId,field,val).forEach(bi=>{
+      const prevBank=nextBankFms2[bi]||{};
       const updStep={...(prevBank[stepId]||{}),[field]:val};
       if(field==="status"&&val==="Completed"&&!updStep.actual){updStep.actual=todayStr();}
       let newBank={...prevBank,[stepId]:updStep};
@@ -1997,7 +2047,6 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
         const autoActual=field==="actual"?val:(field==="status"&&val==="Completed"?todayStr():null);
         if(autoActual){
           // Use step.nextLink if set, else fall back to next in array order
-          const curStep=fms2Steps.find(s=>s.id===stepId);
           let nextId=null;
           if(curStep&&curStep.nextLink!=null){
             nextId=curStep.nextLink;
@@ -2009,8 +2058,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           const _lt=linkTarget(curStep,"fms2");
           if(_lt&&_lt.fms==="fms1"){
             // FMS2 step → FMS1 step link: project ke FMS1 step ki Planned date (khali ho to) set
-            const f1=p.fms1||{};
-            if(!f1[nextId]||!f1[nextId].planned) _crossFms1={...f1,[nextId]:{...(f1[nextId]||{}),planned:autoActual}};
+            if(!curFms1[nextId]||!curFms1[nextId].planned){curFms1={...curFms1,[nextId]:{...(curFms1[nextId]||{}),planned:autoActual}};fms1Changed=true;}
           } else if(nextId!=null&&(!newBank[nextId]||!newBank[nextId].planned)){
             newBank={...newBank,[nextId]:{...(newBank[nextId]||{}),planned:autoActual}};
           }
@@ -2026,8 +2074,8 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       if(field==="status"){
         const sheetStatus=mapFms2StatusForSheet(val);
         if(sheetStatus){
-          const bankObj=(p.form2Data&&p.form2Data.banks&&p.form2Data.banks[bankIdx])||{};
-          fms2SheetSync={
+          const bankObj=(p.form2Data&&p.form2Data.banks&&p.form2Data.banks[bi])||{};
+          fms2SheetSyncs.push({
             clientJobCode: p.clientJobCode || p.id || "",
             bankLabel: (bankObj.bank||"") + (bankObj.branch?(" – "+bankObj.branch):""),
             stepNumber: stepId, // sheet me "Step N" literal text se match karne ke liye
@@ -2035,25 +2083,14 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
             actual: updStep.actual || "",
             status: sheetStatus,
             remarks: updStep.remarks || "",
-          };
+          });
         }
       }
-      return _crossFms1?{...p,fms1:_crossFms1,bankFms2:{...p.bankFms2,[bankIdx]:newBank}}:{...p,bankFms2:{...p.bankFms2,[bankIdx]:newBank}};
-    });
-    if(fms2SheetSync){
-      sendToRawDataSheet("FMS2_UPDATE",fms2SheetSync).then(resp=>{
-        if(!resp){
-          console.error("⚠ FMS2 sheet sync — no response received (wrong URL or network failure).");
-          setSheetSyncWarning("FMS2 sheet sync failed — no response from webhook. Check the URL in Admin → Sheet Webhook.");
-        } else if(resp.success===false){
-          console.error("⚠ FMS2 sheet sync FAILED — Apps Script error: "+resp.error);
-          setSheetSyncWarning("FMS2 sheet sync failed: "+resp.error+" — check whether the Client Job Code and Bank Name are correct.");
-        } else {
-          console.log("FMS2 sheet sync OK — row:",resp.row,"doerCol:",resp.doerCol,"actualCol:",resp.actualCol,"statusCol:",resp.statusCol,"remarkCol:",resp.remarkCol);
-          setSheetSyncWarning("");
-        }
+      nextBankFms2[bi]=newBank;
       });
-    }
+      return fms1Changed?{...p,fms1:curFms1,bankFms2:nextBankFms2}:{...p,bankFms2:nextBankFms2};
+    });
+    sendFms2Sync(fms2SheetSyncs);
   };
   // Manual re-sync — already-locked FMS2 steps ko bina unlock/status-badle
   // dubara sheet me bhejne ke liye (jaise Job Code baad me set hua ho)
@@ -2227,13 +2264,14 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   const renderGroupTrackers=(g,colorOverride,showEmpty)=>{
     const gs=groupSteps(g,fms1Steps,fms2Steps);
     const col=colorOverride||(g==="fms2"?C.accent:C.warning);
-    const both=gs.f1.length>0&&gs.f2.length>0;
+    const _hideBar=g!=="fms2"&&hideBankBar(); // sirf doosre FMS me move kiye bank-wise steps par
+    const both=gs.f1.length>0&&gs.f2.length>0&&!_hideBar;
     const subHdr=(txt)=>(<div style={{padding:"14px 20px 0",fontSize:11,fontWeight:800,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px"}}>{txt}</div>);
     if(!gs.f1.length&&!gs.f2.length) return showEmpty?(<div style={{padding:"32px 24px",textAlign:"center",fontSize:13,color:C.muted}}>No steps in {groupName(g,extraFms)} — add or move steps from Step Settings.</div>):null;
     return(<>
       {gs.f1.length>0&&<>{both&&subHdr("Project-level steps")}<StepTracker stepDef={gs.f1} stepData={data.fms1} color={col} onChange={updFms1} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms1StepToSheet} onLogActivity={logActivity}/></>}
       {gs.f2.length>0&&<>{both&&subHdr("Bank-wise steps")}{data.form2Submitted
-        ?<BankWiseFms2Tracker banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={gs.f2} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity}/>
+        ?<BankWiseFms2Tracker banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={gs.f2} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity} hideBankBar={_hideBar}/>
         :(<div style={{padding:"32px 24px",textAlign:"center"}}><Ic n="lock" s={28} c={C.muted}/><div style={{fontSize:14,fontWeight:700,color:C.text,marginTop:12,marginBottom:6}}>{g==="fms2"?FN("fms2")+" Locked":"Bank-wise steps locked"}</div><div style={{fontSize:12,color:C.muted}}>Submit Form 2 to activate {FN("fms2")} bank-wise processing</div></div>)}</>}
     </>);
   };
@@ -4448,7 +4486,7 @@ function UserInbox({messages,currentUser,onMarkRead,onMarkAllRead,onDeleteMsg,on
 
 
 // -- SETTINGS PANEL --------------------------------------------
-function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,onUpdateExtraFms,onRenameFms,onToggleRange,onBack}){
+function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,onUpdateExtraFms,onRenameFms,onToggleRange,onToggleBankBar,onBack}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const [activeTab,setActiveTab]=useState("fms1");
@@ -4548,6 +4586,12 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
     }));
   };
 
+  // -- "Sabhi banks me ek saath" (bank-wise steps) — ek bank ka status sab banks me
+  const toggleAllBanks=(row,on)=>row.upd(prev=>prev.map(s=>{
+    if(s.id!==row.step.id) return s;
+    const {allBanks,...rest}=s;
+    return on?{...rest,allBanks:true}:rest;
+  }));
   // -- Step ko doosre FMS me MOVE karo — sirf "group" badalta hai, origin list/data/sheet-sync same
   const moveToFms=(row,target)=>{
     if(row.origin==="extra") return;
@@ -4726,6 +4770,19 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
         </button>
       </div>
 
+      {/* -- Move kiye gaye bank-wise steps: Bank list + bank header ON/OFF -- */}
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12,padding:"8px 14px",background:"#F8FAFC",borderRadius:10,border:"1px solid "+C.border,flexWrap:"wrap"}}>
+        <span style={{fontSize:12,fontWeight:700,color:C.text}}>Bank list + bank header dikhana hai?</span>
+        <span style={{fontSize:11,color:C.muted}}>(jab bank-wise steps {FN("fms2")} ke alawa kisi aur FMS me move kiye ho)</span>
+        <button onClick={()=>onToggleBankBar&&onToggleBankBar(!hideBankBar())}
+          style={{marginLeft:"auto",display:"inline-flex",alignItems:"center",gap:8,padding:"5px 12px",borderRadius:20,border:"1.5px solid "+(!hideBankBar()?"#16A34A":"#CBD5E1"),background:!hideBankBar()?"#DCFCE7":"#fff",color:!hideBankBar()?"#166534":C.muted,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>
+          <span style={{width:28,height:16,borderRadius:10,background:!hideBankBar()?"#16A34A":"#CBD5E1",position:"relative",display:"inline-block",transition:"all .15s"}}>
+            <span style={{position:"absolute",top:2,left:!hideBankBar()?14:2,width:12,height:12,borderRadius:"50%",background:"#fff",transition:"all .15s"}}/>
+          </span>
+          {!hideBankBar()?"ON — dikh raha hai":"OFF — chhupa hua"}
+        </button>
+      </div>
+
       {/* -- FMS1 / FMS2 naam edit (rename) -- */}
       {activeTabObj?.isBuiltin&&(
         <div style={{display:"flex",gap:10,marginBottom:14,padding:"10px 14px",background:accentLight,borderRadius:10,border:"1px solid "+accentBorder,alignItems:"center",flexWrap:"wrap"}}>
@@ -4811,6 +4868,13 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
                       <span title="Kaam karne ka tarika + sheet sync isi se chalta hai" style={{fontSize:9,fontWeight:700,padding:"2px 7px",borderRadius:10,background:row.origin==="fms2"?"#EFF6FF":"#FFF8E7",color:row.origin==="fms2"?"#1E40AF":"#92650A",border:"1px solid "+(row.origin==="fms2"?"#BFDBFE":"#FCD34D")}}>
                         {row.mode}{row.foreign?" · from "+FN(row.origin):""} · sheet {row.origin==="fms2"?"FMS2":"FMS1"}
                       </span>
+                      {row.origin==="fms2"&&(
+                        <label title="Kisi ek bank me status / date / remarks set karo to project ke SAARE banks me set ho (har bank ka sheet sync bhi)"
+                          style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:10,fontWeight:700,color:step.allBanks?"#166534":C.muted,background:step.allBanks?"#DCFCE7":"#F8FAFC",border:"1px solid "+(step.allBanks?"#86EFAC":C.border),padding:"2px 8px",borderRadius:10,cursor:"pointer"}}>
+                          <input type="checkbox" checked={!!step.allBanks} onChange={e=>toggleAllBanks(row,e.target.checked)} style={{width:12,height:12,margin:0,cursor:"pointer"}}/>
+                          Sabhi banks me ek saath
+                        </label>
+                      )}
                     </div>
                   )}
                 </div>
@@ -9012,20 +9076,44 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
         const prevBank=allBanks[bi]||{};
         const updStep={...(prevBank[stepId]||{}),status:"Completed",actual:(prevBank[stepId]&&prevBank[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
         let nb={...prevBank,[stepId]:updStep};
+        const _mergedBanks={...allBanks};const _extraSyncs=[];
+        // "All banks" step: baaki banks me bhi Completed (drop / already-locked banks skip)
+        const _sd=fms2Steps.find(s=>s.id===stepId);
+        const _bks=(c.form2Data&&c.form2Data.banks)||[];
+        if(_sd&&_sd.allBanks&&_bks.length>1){
+          const nx2=_nextStepId(fms2Steps,stepId);
+          const _lt2=linkTarget(_sd,"fms2");
+          const extraBanks={};
+          _bks.forEach((ob,obi)=>{
+            if(obi===bi) return;
+            const bd=allBanks[obi]||{};
+            if(Object.entries(bd).some(([sid,x])=>x&&x.status==="Drop Project"&&Number(sid)!==stepId)) return;
+            if(bd[stepId]&&bd[stepId].locked===true) return;
+            let nbo={...bd,[stepId]:{...(bd[stepId]||{}),status:"Completed",actual:(bd[stepId]&&bd[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true}};
+            if(!(_lt2&&_lt2.fms==="fms1")&&nx2!=null&&(!nbo[nx2]||!nbo[nx2].planned)) nbo={...nbo,[nx2]:{...(nbo[nx2]||{}),planned:today}};
+            extraBanks[obi]=nbo;
+            const lbl=(ob.bank||"")+(ob.branch?(" – "+ob.branch):"");
+            _extraSyncs.push({clientJobCode:c.clientJobCode||c.id||"",bankLabel:lbl,stepNumber:stepId,doer:uname,actual:nbo[stepId].actual,status:mapFms2StatusForSheet("Completed"),remarks:finalRemarks});
+          });
+          Object.assign(_mergedBanks,extraBanks);
+        }
         const nx=_nextStepId(fms2Steps,stepId);
         const _lt=linkTarget(fms2Steps.find(s=>s.id===stepId),"fms2");
         if(_lt&&_lt.fms==="fms1"){
           // FMS2 → FMS1 cross link: project ki FMS1 planned date
           const f1=c.fms1||{};
           const nf1=(!f1[nx]||!f1[nx].planned)?{...f1,[nx]:{...(f1[nx]||{}),planned:today}}:f1;
-          await onSaveCase({...c,fms1:nf1,bankFms2:{...allBanks,[bi]:nb}});
+          await onSaveCase({...c,fms1:nf1,bankFms2:{..._mergedBanks,[bi]:nb}});
         } else {
         if(nx!=null&&(!nb[nx]||!nb[nx].planned)) nb={...nb,[nx]:{...(nb[nx]||{}),planned:today}};
-        await onSaveCase({...c,bankFms2:{...allBanks,[bi]:nb}});
+        await onSaveCase({...c,bankFms2:{..._mergedBanks,[bi]:nb}});
         }
         logActivity(c,"FMS2",t.bankLabel,t.step.name,"Step Completed");
         sendToRawDataSheet("FMS2_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",bankLabel:t.bankLabel,stepNumber:stepId,doer:uname,actual:updStep.actual,status:mapFms2StatusForSheet("Completed"),remarks:finalRemarks}).then(resp=>{
           if(!resp||resp.success===false) console.error("⚠ FMS2 sheet sync (My Tasks) failed:",resp&&resp.error);
+        }).then(async()=>{
+          // "All banks" step ke baaki banks — ek-ek karke sheet sync
+          for(const pl of _extraSyncs){const r=await sendToRawDataSheet("FMS2_UPDATE",pl);if(!r||r.success===false)console.error("⚠ FMS2 sheet sync (My Tasks, "+pl.bankLabel+") failed:",r&&r.error);}
         });
       }
       showToast("✓ "+t.step.name+" — marked Completed");
@@ -9345,6 +9433,7 @@ const updateFms2Steps = (fn) => {
   setFmsRanges({fms1:groupRange("fms1",fms1Steps,fms2Steps),fms2:groupRange("fms2",fms1Steps,fms2Steps)});
   const renameFms=(key,name)=>{ if(firestoreSaveFmsNames) return firestoreSaveFmsNames({[key]:name}); };
   const toggleRange=(on)=>{ if(firestoreSaveFmsNames) return firestoreSaveFmsNames({showRange:!!on}); };
+  const toggleBankBar=(hide)=>{ if(firestoreSaveFmsNames) return firestoreSaveFmsNames({hideBankBar:!!hide}); };
   const updateMessages=(fn)=>{setMessagesState(prev=>{const next=fn(prev);setMessages(()=>next);return next;});};
   const sendMessage = async (msg) => {
   await firestoreSendMsg(msg);
@@ -9653,7 +9742,7 @@ const updateProjectStatusCfg = (newCfg) => {
     {page==="inbox"&&<UserInbox messages={firestoreMessages||[]} currentUser={currentUser} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} onBack={()=>nav("dashboard")} cases={cases} onNavigate={nav}/>}
     {page.startsWith("dash_")&&(()=>{const dashId=page.replace("dash_","");const dash=dashboards.find(d=>d.id===dashId);return dash?<CustomDashView dash={dash} cases={cases} onNavigate={nav} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} isAdmin={isAdmin}/>:null;})()}
     {page==="admin"&&isAdmin&&<AdminPanel onBack={()=>nav("dashboard")} cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} messages={firestoreMessages} onSendMessage={sendMessage} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} currentUser={currentUser} firestoreUsers={firestoreUsers} onAddUser={G(firestoreAddUser,"User add karne",true)} onUpdateUser={G(firestoreUpdateUser,"User edit karne",true)} onDeleteUser={G(firestoreDeleteUser,"User delete karne",true)} dashboards={dashboards} reportsCfg={reportsCfg} onRestoreBackup={G(handleRestoreBackup,"Backup restore karne",true)} onUpdateProjectStatus={G(updateProjectStatusCfg,"Project status change karne")}/>}
-    {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onBack={()=>nav("dashboard")}/>}
+    {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onToggleBankBar={G(toggleBankBar,"Bank list setting change karne")} onBack={()=>nav("dashboard")}/>}
     {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
     {pwdModalEl}
   </MobileShell>
@@ -10003,7 +10092,7 @@ const unread=myMsgs.filter(m=>!m.read).length;
 />}
         {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
         {page==="dashbuilder"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16}}>Admin Only</div></div>)}
-        {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onBack={()=>nav("dashboard")}/>}
+        {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onToggleBankBar={G(toggleBankBar,"Bank list setting change karne")} onBack={()=>nav("dashboard")}/>}
         {page==="settings"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>Settings is restricted to administrators.</div></div>)}
         {page==="admin"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>This page is restricted to administrators.</div></div>)}
       </main>
