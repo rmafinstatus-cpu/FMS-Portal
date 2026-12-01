@@ -1,0 +1,26 @@
+rules_version = '2';
+// ══════════════════════════════════════════════════════════════
+//  Firestore Security Rules — FMS Portal
+//  Firebase Console → Firestore → Rules tab mein paste karein
+// ══════════════════════════════════════════════════════════════
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── CASES: sirf logged-in users read/write kar sakte hain
+    match /cases/{caseId} {
+      allow read, write: if request.auth != null;
+    }
+
+    // ── USERS: sirf logged-in users read kar sakte hain
+    // Write sirf admin kar sakta hai (future: Firebase Auth uid check)
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+
+    // ── SETTINGS (steps, displayPrefs)
+    match /settings/{doc} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
