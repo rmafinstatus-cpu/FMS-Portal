@@ -8726,6 +8726,251 @@ function ClientShell({isMob,userName,projectCount,onLogout,onChangePassword,defa
   );
 }
 
+// -- NEW DASH: CONSOLIDATE + BN ---------------------------------------------
+// Dono dashboards FMS Portal ke steps (FMS1 / FMS2 bank-wise) se hi set hote
+// hain — koi alag data entry nahi. Step naam se match hota hai (Step Settings
+// me naam/ID badle to bhi chalega), na mile to default step ID fallback.
+const ND_CONSOL_COLS=[
+  {key:"pcl",label:"P-CL",re:/primary\s*doc/i,fb:1},
+  {key:"scl",label:"S-CL",re:/secondary/i,fb:2},
+  {key:"set",label:"Set Prep.",re:/preparation of set|set\s*\(soft/i,fb:7},
+  {key:"pr",label:"Project Report",re:/project report/i,fb:8},
+  {key:"search",label:"Search",re:/legal|search/i,fb:10},
+  {key:"val",label:"Valuation",re:/valuation/i,fb:11},
+  {key:"tev",label:"TEV",re:/\btev\b/i,fb:12},
+  {key:"ddr",label:"DDR",re:/\bddr\b/i,fb:13},
+];
+const ND_BN_COLS=[
+  {key:"bn",label:"Board Note",re:/board note|process note|loan application/i,fb:9},
+  {key:"query",label:"Query",re:/^\s*query/i,fb:14},
+  {key:"sl",label:"Sanction Letter",re:/obtain sanction|^(?!.*documentation).*sanction letter/i,fb:15},
+];
+// Column → {fms:"FMS1"|"FMS2", step}
+const ndResolveCols=(cols,fms1Steps,fms2Steps)=>cols.map(col=>{
+  const f1=fms1Steps.find(s=>col.re.test(s.name||""));if(f1) return {...col,fms:"FMS1",step:f1};
+  const f2=fms2Steps.find(s=>col.re.test(s.name||""));if(f2) return {...col,fms:"FMS2",step:f2};
+  const b1=fms1Steps.find(s=>s.id===col.fb);if(b1) return {...col,fms:"FMS1",step:b1};
+  const b2=fms2Steps.find(s=>s.id===col.fb);if(b2) return {...col,fms:"FMS2",step:b2};
+  return {...col,fms:null,step:null};
+});
+const ndFmtDate=(v)=>{if(!v)return "";const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+"/"+m[2]+"/"+m[1].slice(2):String(v);};
+const ND_CS={done:{bg:"#DCFCE7",tc:"#166534",fw:700},na:{bg:"#F1F5F9",tc:"#64748B",fw:700},inprog:{bg:"#FEF9C3",tc:"#92650A",fw:700},pending:{bg:"#EFF6FF",tc:"#1D4ED8",fw:600},drop:{bg:"#FEE2E2",tc:"#B91C1C",fw:700},empty:{bg:"#FAFAFA",tc:"#CBD5E1",fw:400},locked:{bg:"#F8FAFC",tc:"#CBD5E1",fw:400}};
+// Ek step ka cell
+const ndCell=(d)=>{
+  d=d||{};const st=d.status||"Pending";
+  if(st==="Completed") return {type:"done",txt:d.actual?"✓ "+ndFmtDate(d.actual):"✓ Done",st};
+  if(st==="N/A") return {type:"na",txt:"NA",st};
+  if(st==="Drop Project") return {type:"drop",txt:"Drop",st};
+  if(st==="In Progress"||st==="Draft Received") return {type:"inprog",txt:st==="Draft Received"?"Draft":"In Prog.",st};
+  if(d.planned) return {type:"pending",txt:ndFmtDate(d.planned),st};
+  return {type:"empty",txt:"—",st};
+};
+// Consolidate: FMS2 step ko sab banks me se ek hi cell me (bina multiple bank ke)
+// Kisi bhi bank me Completed → Done; sab N/A → NA; warna In Progress / earliest planned
+const ndAggCell=(c,stepId)=>{
+  if(!c.form2Submitted) return {type:"locked",txt:"🔒",st:""};
+  const banks=(c.form2Data&&c.form2Data.banks)||[];
+  const ds=banks.map((_,bi)=>((c.bankFms2&&c.bankFms2[bi])||{})[stepId]||{});
+  if(!ds.length) return {type:"locked",txt:"🔒",st:""};
+  const done=ds.filter(d=>d.status==="Completed");
+  if(done.length){const dates=done.map(d=>d.actual).filter(Boolean).sort();return {type:"done",txt:dates.length?"✓ "+ndFmtDate(dates[0]):"✓ Done",st:"Completed"};}
+  const live=ds.filter(d=>d.status!=="N/A"&&d.status!=="Drop Project");
+  if(!live.length) return ds.every(d=>d.status==="Drop Project")?{type:"drop",txt:"Drop",st:"Drop Project"}:{type:"na",txt:"NA",st:"N/A"};
+  if(live.some(d=>d.status==="In Progress"||d.status==="Draft Received")) return {type:"inprog",txt:"In Prog.",st:"In Progress"};
+  const pl=live.map(d=>d.planned).filter(Boolean).sort();
+  return pl.length?{type:"pending",txt:ndFmtDate(pl[0]),st:"Pending"}:{type:"empty",txt:"—",st:"Pending"};
+};
+const ND_IS_OPEN=(t)=>t==="pending"||t==="inprog"||t==="empty";
+
+function NdShell({title,sub,color,children,right}){
+  return(
+    <div>
+      <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:12,flexWrap:"wrap",marginBottom:14}}>
+        <div>
+          <div style={{display:"flex",alignItems:"center",gap:9}}><span style={{width:10,height:10,borderRadius:3,background:color}}/><span style={{fontSize:18,fontWeight:900,color:C.text}}>{title}</span></div>
+          <div style={{fontSize:12,color:C.muted,marginTop:3}}>{sub}</div>
+        </div>
+        {right}
+      </div>
+      {children}
+    </div>
+  );
+}
+const ndChip=(on,color=C.primary)=>({padding:"6px 12px",borderRadius:9,border:"1.5px solid "+(on?color:"#DDE3EE"),background:on?color+"12":"#fff",color:on?color:C.muted,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"});
+const ndTh={padding:"8px 6px",textAlign:"center",fontSize:10,fontWeight:800,border:"1px solid #E5E7EB",whiteSpace:"nowrap",position:"sticky",top:0,zIndex:1};
+const ndTd={padding:"7px 6px",textAlign:"center",fontSize:11,border:"1px solid #E5E7EB",whiteSpace:"nowrap"};
+function NdLegend(){
+  const it=[["done","Completed (actual date)"],["pending","Pending (planned date)"],["inprog","In Progress"],["na","N/A"],["drop","Drop"]];
+  return(<div style={{display:"flex",flexWrap:"wrap",gap:10,marginTop:10}}>{it.map(([k,l])=><span key={k} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:10,color:C.muted}}><span style={{width:12,height:12,borderRadius:3,background:ND_CS[k].bg,border:"1px solid "+ND_CS[k].tc+"55"}}/>{l}</span>)}</div>);
+}
+function NdFilters({q,setQ,tl,setTl,ps,setPs,psc,cases}){
+  const leaders=[...new Set((cases||[]).map(c=>c.teamLeader).filter(Boolean))];
+  const labels={...DEFAULT_PROJECT_STATUS_CFG.labels,...((psc&&psc.labels)||{})};
+  return(
+    <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:12}}>
+      <div style={{position:"relative",flex:"1 1 200px",maxWidth:300}}>
+        <span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)"}}><Ic n="search" s={14} c={C.muted}/></span>
+        <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search client / job code / bank" style={{...inp,paddingLeft:32}}/>
+      </div>
+      <select value={tl} onChange={e=>setTl(e.target.value)} style={{...sel,width:"auto",minWidth:150}}><option value="">All Team Leaders</option>{leaders.map(l=><option key={l}>{l}</option>)}</select>
+      <select value={ps} onChange={e=>setPs(e.target.value)} style={{...sel,width:"auto",minWidth:150}}><option value="">All Project Status</option>{Object.keys(labels).map(k=><option key={k} value={k}>{labels[k]}</option>)}<option value="__unset">Status not set</option></select>
+    </div>
+  );
+}
+const ndMatchPs=(psc,caseId,ps)=>{if(!ps) return true;const arr=getProjStatusArr(psc,caseId);return ps==="__unset"?arr.length===0:arr.includes(ps);};
+
+// ── New Dash Consolidate: project-wise (bina multiple bank ke) ──
+function NewDashConsolidate({cases,fms1Steps,fms2Steps,projectStatusCfg,onOpenCase}){
+  const psc=projectStatusCfg||getProjectStatusCfg();
+  const cols=useMemo(()=>ndResolveCols(ND_CONSOL_COLS,fms1Steps,fms2Steps),[fms1Steps,fms2Steps]);
+  const [q,setQ]=useState("");const [tl,setTl]=useState("");const [ps,setPs]=useState("");const [stage,setStage]=useState("");
+  const rows=useMemo(()=>(cases||[]).map(c=>{
+    const cells=cols.map(col=>{
+      if(!col.step) return {type:"empty",txt:"—"};
+      return col.fms==="FMS1"?ndCell((c.fms1||{})[col.step.id]):ndAggCell(c,col.step.id);
+    });
+    const curIdx=cells.findIndex(cv=>ND_IS_OPEN(cv.type));
+    const banks=(c.form2Data&&c.form2Data.banks)||[];
+    return {c,cells,cur:curIdx>=0?cols[curIdx].key:"__done",curLabel:curIdx>=0?cols[curIdx].label:"Done",banks};
+  }),[cases,cols]);
+  const filtered=rows.filter(r=>{
+    const c=r.c;
+    if(q){const s=q.toLowerCase();const hay=[c.clientName,c.id,c.clientJobCode,c.projectName,...r.banks.map(b=>b.bank)].join(" ").toLowerCase();if(!hay.includes(s)) return false;}
+    if(tl&&c.teamLeader!==tl) return false;
+    if(!ndMatchPs(psc,c.id,ps)) return false;
+    if(stage&&r.cur!==stage) return false;
+    return true;
+  });
+  const cnt=(k)=>rows.filter(r=>r.cur===k).length;
+  return(
+    <NdShell title="New Dash Consolidate" color="#F59E0B" sub="P-CL → DDR · project-wise (FMS2 steps sab banks ko mila ke ek cell me) · FMS Portal ke steps se auto">
+      <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>
+        <button style={ndChip(stage==="")} onClick={()=>setStage("")}>All ({rows.length})</button>
+        {cols.map(col=><button key={col.key} style={ndChip(stage===col.key,"#B45309")} onClick={()=>setStage(col.key)}>At {col.label} ({cnt(col.key)})</button>)}
+        <button style={ndChip(stage==="__done","#16A34A")} onClick={()=>setStage("__done")}>All Done ({cnt("__done")})</button>
+      </div>
+      <NdFilters q={q} setQ={setQ} tl={tl} setTl={setTl} ps={ps} setPs={setPs} psc={psc} cases={cases}/>
+      <div style={{background:"#fff",borderRadius:12,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",overflow:"auto",maxHeight:"70vh"}}>
+        <table style={{borderCollapse:"collapse",width:"100%",minWidth:1100}}>
+          <thead>
+            <tr>
+              <th colSpan={5} style={{...ndTh,background:"#0D2137",color:"#fff",textAlign:"left"}}>Project</th>
+              <th colSpan={cols.filter(x=>x.fms==="FMS1").length} style={{...ndTh,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff"}}>FMS1</th>
+              <th colSpan={cols.filter(x=>x.fms==="FMS2").length} style={{...ndTh,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>FMS2 (Consolidated)</th>
+              <th style={{...ndTh,background:"#0D2137",color:"#fff"}}>Current</th>
+            </tr>
+            <tr>
+              {["#","Job Code","Client","Team Leader","Status"].map(h=><th key={h} style={{...ndTh,top:31,background:"#F1F5F9",color:C.text,textAlign:h==="#"?"center":"left"}}>{h}</th>)}
+              {cols.filter(x=>x.fms).map(col=><th key={col.key} title={col.step?.name} style={{...ndTh,top:31,background:col.fms==="FMS1"?"#FFFBEB":"#EFF6FF",color:col.fms==="FMS1"?"#92650A":"#1E40AF",minWidth:78}}>{col.label}</th>)}
+              <th style={{...ndTh,top:31,background:"#F1F5F9",color:C.text}}>Stage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length===0?(
+              <tr><td colSpan={cols.length+6} style={{...ndTd,padding:30,color:C.muted}}>No projects</td></tr>
+            ):filtered.map((r,i)=>{const c=r.c;const pst=getProjStatus(psc,c.id);return(
+              <tr key={c.id} style={{background:i%2?"#FAFBFE":"#fff"}}>
+                <td style={{...ndTd,color:C.muted}}>{i+1}</td>
+                <td style={{...ndTd,textAlign:"left",fontFamily:"monospace",fontSize:10}}><span onClick={()=>onOpenCase&&onOpenCase(c.id)} style={{color:C.primary,cursor:"pointer",fontWeight:700}}>{c.clientJobCode||c.id}</span></td>
+                <td style={{...ndTd,textAlign:"left",fontWeight:700,color:C.text,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis"}} title={c.clientName+(r.banks.length?" · "+r.banks.map(b=>b.bank).join(", "):"")}>{c.clientName}{r.banks.length>0&&<div style={{fontSize:9,color:C.muted,fontWeight:500}}>{r.banks.length} bank{r.banks.length>1?"s":""}</div>}</td>
+                <td style={{...ndTd,textAlign:"left",fontSize:10,color:C.muted}}>{(c.teamLeader||"").replace(/^CA\s+/,"")}</td>
+                <td style={{...ndTd}}>{pst?<ProjectStatusBadge status={pst} cfg={{...DEFAULT_PROJECT_STATUS_CFG,...psc,labels:{...DEFAULT_PROJECT_STATUS_CFG.labels,...(psc.labels||{})},colors:{...DEFAULT_PROJECT_STATUS_CFG.colors,...(psc.colors||{})}}} small/>:<span style={{color:"#CBD5E1"}}>—</span>}</td>
+                {r.cells.map((cv,ci)=>cols[ci].fms?(<td key={cols[ci].key} style={{...ndTd,background:ND_CS[cv.type].bg,color:ND_CS[cv.type].tc,fontWeight:ND_CS[cv.type].fw}}>{cv.txt}</td>):null)}
+                <td style={{...ndTd,fontWeight:800,fontSize:10,color:r.cur==="__done"?"#16A34A":"#B45309"}}>{r.curLabel}</td>
+              </tr>
+            );})}
+          </tbody>
+        </table>
+      </div>
+      <NdLegend/>
+    </NdShell>
+  );
+}
+
+// ── New Dash BN: Board Note / Query / Sanction Letter — bank-wise ──
+// Sirf wahi project + bank dikhte hain jo is stage me aa gaye hain
+// (Form 2 submit + us bank ke Board Note / Query / Sanction step me planned / actual / status set ho)
+function NewDashBN({cases,fms1Steps,fms2Steps,projectStatusCfg,onOpenCase}){
+  const psc=projectStatusCfg||getProjectStatusCfg();
+  const pscFull={...DEFAULT_PROJECT_STATUS_CFG,...psc,labels:{...DEFAULT_PROJECT_STATUS_CFG.labels,...(psc.labels||{})},colors:{...DEFAULT_PROJECT_STATUS_CFG.colors,...(psc.colors||{})}};
+  const cols=useMemo(()=>ndResolveCols(ND_BN_COLS,fms1Steps,fms2Steps),[fms1Steps,fms2Steps]);
+  const [q,setQ]=useState("");const [tl,setTl]=useState("");const [ps,setPs]=useState("");const [stage,setStage]=useState("");
+  const rows=useMemo(()=>{
+    const out=[];
+    (cases||[]).forEach(c=>{
+      if(!c.form2Submitted) return;
+      const banks=(c.form2Data&&c.form2Data.banks)||[];
+      banks.forEach((b,bi)=>{
+        const bd=(c.bankFms2&&c.bankFms2[bi])||{};
+        const ds=cols.map(col=>(col.step&&col.fms==="FMS2")?(bd[col.step.id]||{}):(col.step?((c.fms1||{})[col.step.id]||{}):{}));
+        const reached=ds.some(d=>d.planned||d.actual||(d.status&&d.status!=="Pending"));
+        if(!reached) return;
+        const cells=ds.map(ndCell);
+        const dropped=Object.values(bd).some(x=>x&&x.status==="Drop Project")||getBankStatusArr(psc,c.id,bi).includes("drop");
+        const curIdx=cells.findIndex(cv=>ND_IS_OPEN(cv.type));
+        const cur=dropped?"__drop":curIdx>=0?cols[curIdx].key:"__done";
+        out.push({key:c.id+"|"+bi,c,b,bi,cells,cur,curLabel:dropped?"Dropped":curIdx>=0?cols[curIdx].label:"Sanctioned"});
+      });
+    });
+    return out;
+  },[cases,cols,psc]);
+  const filtered=rows.filter(r=>{
+    const c=r.c;
+    if(q){const s=q.toLowerCase();const hay=[c.clientName,c.id,c.clientJobCode,c.projectName,r.b.bank,r.b.branch].join(" ").toLowerCase();if(!hay.includes(s)) return false;}
+    if(tl&&c.teamLeader!==tl) return false;
+    if(!ndMatchPs(psc,c.id,ps)) return false;
+    if(stage&&r.cur!==stage) return false;
+    return true;
+  });
+  const cnt=(k)=>rows.filter(r=>r.cur===k).length;
+  const projCount=new Set(rows.map(r=>r.c.id)).size;
+  return(
+    <NdShell title="New Dash BN" color="#2196F3" sub={"Board Note · Query · Sanction Letter — bank-wise · "+projCount+" project"+(projCount!==1?"s":"")+" / "+rows.length+" bank"+(rows.length!==1?"s":"")+" is stage me"}>
+      <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>
+        <button style={ndChip(stage==="")} onClick={()=>setStage("")}>All ({rows.length})</button>
+        {cols.map(col=><button key={col.key} style={ndChip(stage===col.key,"#1557A0")} onClick={()=>setStage(col.key)}>At {col.label} ({cnt(col.key)})</button>)}
+        <button style={ndChip(stage==="__done","#16A34A")} onClick={()=>setStage("__done")}>Sanctioned ({cnt("__done")})</button>
+        <button style={ndChip(stage==="__drop","#DC2626")} onClick={()=>setStage("__drop")}>Dropped ({cnt("__drop")})</button>
+      </div>
+      <NdFilters q={q} setQ={setQ} tl={tl} setTl={setTl} ps={ps} setPs={setPs} psc={psc} cases={cases}/>
+      <div style={{background:"#fff",borderRadius:12,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",overflow:"auto",maxHeight:"70vh"}}>
+        <table style={{borderCollapse:"collapse",width:"100%",minWidth:960}}>
+          <thead>
+            <tr>
+              <th colSpan={7} style={{...ndTh,background:"#0D2137",color:"#fff",textAlign:"left"}}>Project / Bank</th>
+              <th colSpan={cols.length} style={{...ndTh,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>FMS2 — Bank Wise</th>
+              <th style={{...ndTh,background:"#0D2137",color:"#fff"}}>Current</th>
+            </tr>
+            <tr>
+              {["#","Job Code","Client","Team Leader","Bank / Branch","Amt","Bank Status"].map(h=><th key={h} style={{...ndTh,top:31,background:"#F1F5F9",color:C.text,textAlign:h==="#"||h==="Amt"?"center":"left"}}>{h}</th>)}
+              {cols.map(col=><th key={col.key} title={col.step?.name} style={{...ndTh,top:31,background:"#EFF6FF",color:"#1E40AF",minWidth:92}}>{col.label}</th>)}
+              <th style={{...ndTh,top:31,background:"#F1F5F9",color:C.text}}>Stage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length===0?(
+              <tr><td colSpan={cols.length+8} style={{...ndTd,padding:30,color:C.muted}}>Abhi koi project / bank is stage me nahi hai</td></tr>
+            ):filtered.map((r,i)=>{const c=r.c;const bst=getBankStatus(psc,c.id,r.bi)||getProjStatus(psc,c.id);const first=i===0||filtered[i-1].c.id!==c.id;return(
+              <tr key={r.key} style={{background:i%2?"#FAFBFE":"#fff",borderTop:first?"2px solid #DDE3EE":"none"}}>
+                <td style={{...ndTd,color:C.muted}}>{i+1}</td>
+                <td style={{...ndTd,textAlign:"left",fontFamily:"monospace",fontSize:10}}><span onClick={()=>onOpenCase&&onOpenCase(c.id)} style={{color:C.primary,cursor:"pointer",fontWeight:700}}>{c.clientJobCode||c.id}</span></td>
+                <td style={{...ndTd,textAlign:"left",fontWeight:700,color:first?C.text:C.muted,maxWidth:200,overflow:"hidden",textOverflow:"ellipsis"}} title={c.clientName}>{c.clientName}</td>
+                <td style={{...ndTd,textAlign:"left",fontSize:10,color:C.muted}}>{(c.teamLeader||"").replace(/^CA\s+/,"")}</td>
+                <td style={{...ndTd,textAlign:"left",fontWeight:700,color:C.text}}>{r.b.bank||("Bank "+(r.bi+1))}{r.b.branch&&<div style={{fontSize:9,color:C.muted,fontWeight:500}}>{r.b.branch}</div>}</td>
+                <td style={{...ndTd,color:"#7C3AED",fontWeight:700,fontSize:10}}>{r.b.amount?"Rs."+r.b.amount:"—"}</td>
+                <td style={ndTd}>{bst?<ProjectStatusBadge status={bst} cfg={pscFull} small/>:<span style={{color:"#CBD5E1"}}>—</span>}</td>
+                {r.cells.map((cv,ci)=><td key={cols[ci].key} style={{...ndTd,background:ND_CS[cv.type].bg,color:ND_CS[cv.type].tc,fontWeight:ND_CS[cv.type].fw}}>{cv.txt}</td>)}
+                <td style={{...ndTd,fontWeight:800,fontSize:10,color:r.cur==="__done"?"#16A34A":r.cur==="__drop"?"#DC2626":"#1557A0"}}>{r.curLabel}</td>
+              </tr>
+            );})}
+          </tbody>
+        </table>
+      </div>
+      <NdLegend/>
+    </NdShell>
+  );
+}
+
 // -- MY TASKS (User login) ------------------------------------------------
 // User ko jo projects link hain, unke PENDING steps (FMS1 + FMS2 bank-wise)
 // yahan task list ki tarah dikhte hain. "Mark Done" dabate hi wahi hota hai
@@ -9338,6 +9583,8 @@ const updateProjectStatusCfg = (newCfg) => {
     {key:"dashboard",label:"Dashboard",icon:"home"},
     {key:"cases",label:"All Projects",icon:"folder"},
     {key:"reports",label:"Reports",icon:"chart"},
+    {key:"nd_consol",label:"New Dash Consolidate",icon:"chart2"},
+    {key:"nd_bn",label:"New Dash BN",icon:"bank"},
     ...(dashboards.length>0
       ? dashboards.filter(d=>d.showInNav!==false).map(d=>({key:"dash_"+d.id,label:d.name,icon:"timeline",dashId:d.id}))
       : []
@@ -9394,15 +9641,19 @@ const updateProjectStatusCfg = (newCfg) => {
         ):(
           <>
             {/* User tabs: All Projects | My Tasks */}
-            <div style={{display:"flex",gap:4,background:"#EEF2F8",padding:4,borderRadius:11,marginBottom:16,width:isMob?"100%":"fit-content",boxSizing:"border-box"}}>
-              {[{k:"cases",l:"All Projects",ic:"folder",n:cases.length},{k:"mytasks",l:"My Tasks",ic:"check",n:myTaskCount}].map(t=>{const on=(page==="mytasks")===(t.k==="mytasks");return(
-                <button key={t.k} onClick={()=>nav(t.k)} style={{flex:isMob?1:"none",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,padding:isMob?"8px 10px":"8px 20px",borderRadius:9,border:"none",background:on?"#fff":"transparent",color:on?C.primary:C.muted,boxShadow:on?"0 2px 8px rgba(0,0,0,0.1)":"none",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>
+            <div style={{display:"flex",gap:4,background:"#EEF2F8",padding:4,borderRadius:11,marginBottom:16,width:isMob?"100%":"fit-content",maxWidth:"100%",overflowX:"auto",boxSizing:"border-box"}}>
+              {[{k:"cases",l:"All Projects",ic:"folder",n:cases.length},{k:"mytasks",l:"My Tasks",ic:"check",n:myTaskCount},{k:"nd_consol",l:"New Dash Consolidate",ic:"chart2"},{k:"nd_bn",l:"New Dash BN",ic:"bank"}].map(t=>{const on=t.k==="cases"?!["mytasks","nd_consol","nd_bn"].includes(page):page===t.k;return(
+                <button key={t.k} onClick={()=>nav(t.k)} style={{flex:"0 0 auto",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,padding:isMob?"8px 10px":"8px 20px",borderRadius:9,border:"none",background:on?"#fff":"transparent",color:on?C.primary:C.muted,boxShadow:on?"0 2px 8px rgba(0,0,0,0.1)":"none",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>
                   <Ic n={t.ic} s={13} c={on?C.primary:C.muted}/>{t.l}
-                  <span style={{minWidth:20,padding:"1px 6px",borderRadius:10,fontSize:10,fontWeight:800,background:on?(t.k==="mytasks"&&t.n>0?"#FEF3C7":"#EFF6FF"):"#E2E8F0",color:on?(t.k==="mytasks"&&t.n>0?"#92650A":C.primary):C.muted}}>{t.n}</span>
+                  {t.n!=null&&<span style={{minWidth:20,padding:"1px 6px",borderRadius:10,fontSize:10,fontWeight:800,background:on?(t.k==="mytasks"&&t.n>0?"#FEF3C7":"#EFF6FF"):"#E2E8F0",color:on?(t.k==="mytasks"&&t.n>0?"#92650A":C.primary):C.muted}}>{t.n}</span>}
                 </button>
               );})}
             </div>
-            {page==="mytasks"?(
+            {page==="nd_consol"?(
+              <NewDashConsolidate cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onOpenCase={(id)=>nav("detail",id)}/>
+            ):page==="nd_bn"?(
+              <NewDashBN cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onOpenCase={(id)=>nav("detail",id)}/>
+            ):page==="mytasks"?(
               <MyTasks cases={_linkedIds.length?cases:[]} linkedCount={_linkedIds.length} fms1Steps={fms1Steps} fms2Steps={fms2Steps} currentUser={currentUser} canEdit={canEdit} onSaveCase={firestoreSaveCase} onAddActivityLog={firestoreAddActivityLog} onOpenCase={(id)=>nav("detail",id)}/>
             ):(
               <CasesList cases={cases} onNavigate={nav} canEdit={canEdit} isAdmin={false} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onDeleteCase={firestoreDeleteCase}/>
@@ -9436,6 +9687,8 @@ const updateProjectStatusCfg = (newCfg) => {
     {page==="detail"&&selCase&&<CaseDetail c={selCase} onBack={()=>nav("cases")} onSave={saveCase} canEdit={canEdit} isAdmin={isAdmin} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} currentUser={currentUser} onDelete={async(id)=>{if(await guardedDeleteCase(id))nav("cases");}} activityLog={firestoreActivityLog} onAddActivityLog={firestoreAddActivityLog} onUpdateProjectStatus={updateProjectStatusCfg}/>}
     {page==="form1"&&canEdit&&(<div><button style={{display:"flex",alignItems:"center",gap:6,marginBottom:16,padding:"8px 0",background:"none",border:"none",color:"#6B7A99",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}} onClick={()=>nav("dashboard")}>← Back</button><Form1 onSubmit={handleForm1Submit} onCancel={()=>nav("dashboard")}/></div>)}
     {page==="reports"&&<Reports cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} reportsCfg={reportsCfg} onNavigate={nav} extraFms={extraFms} projectStatusCfg={projectStatusCfg}/>}
+    {page==="nd_consol"&&<NewDashConsolidate cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onOpenCase={(id)=>nav("detail",id)}/>}
+    {page==="nd_bn"&&<NewDashBN cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onOpenCase={(id)=>nav("detail",id)}/>}
     {page==="inbox"&&<UserInbox messages={firestoreMessages||[]} currentUser={currentUser} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} onBack={()=>nav("dashboard")} cases={cases} onNavigate={nav}/>}
     {page.startsWith("dash_")&&(()=>{const dashId=page.replace("dash_","");const dash=dashboards.find(d=>d.id===dashId);return dash?<CustomDashView dash={dash} cases={cases} onNavigate={nav} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} isAdmin={isAdmin}/>:null;})()}
     {page==="admin"&&isAdmin&&<AdminPanel onBack={()=>nav("dashboard")} cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} messages={firestoreMessages} onSendMessage={sendMessage} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} currentUser={currentUser} firestoreUsers={firestoreUsers} onAddUser={G(firestoreAddUser,"User add karne",true)} onUpdateUser={G(firestoreUpdateUser,"User edit karne",true)} onDeleteUser={G(firestoreDeleteUser,"User delete karne",true)} dashboards={dashboards} reportsCfg={reportsCfg} onRestoreBackup={G(handleRestoreBackup,"Backup restore karne",true)} onUpdateProjectStatus={G(updateProjectStatusCfg,"Project status change karne")}/>}
@@ -9702,7 +9955,7 @@ const updateProjectStatusCfg = (newCfg) => {
           <span style={{fontSize:12,color:C.muted,fontWeight:500}}>FMS Portal</span>
           <span style={{color:C.border,fontSize:14}}>/</span>
           <span style={{fontSize:13,fontWeight:700,color:C.text}}>
-            {page==="dashboard"?"Dashboard":page==="cases"||page==="detail"?"All Projects":page==="reports"?"Reports":page==="form1"?"New Project":page==="admin"?"User Management":page==="settings"?"Step Settings":page==="dashbuilder"?"Dashboard Builder":page.startsWith("dash_")?(dashboards.find(d=>"dash_"+d.id===page)||{name:"Dashboard"}).name:"—"}
+            {page==="dashboard"?"Dashboard":page==="cases"||page==="detail"?"All Projects":page==="reports"?"Reports":page==="nd_consol"?"New Dash Consolidate":page==="nd_bn"?"New Dash BN":page==="form1"?"New Project":page==="admin"?"User Management":page==="settings"?"Step Settings":page==="dashbuilder"?"Dashboard Builder":page.startsWith("dash_")?(dashboards.find(d=>"dash_"+d.id===page)||{name:"Dashboard"}).name:"—"}
           </span>
         </div>
 
@@ -9752,6 +10005,8 @@ const unread=myMsgs.filter(m=>!m.read).length;
         {page==="dashboard"&&<Dashboard cases={cases} onNavigate={nav} canEdit={canEdit} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} dashSections={reportsCfg?.dashSections}/>}
         {page==="cases"&&<CasesList cases={cases} onNavigate={nav} canEdit={canEdit} isAdmin={isAdmin} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onDeleteCase={guardedDeleteCase}/>}
         {page==="reports"&&<Reports cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} reportsCfg={reportsCfg} onNavigate={nav} extraFms={extraFms} projectStatusCfg={projectStatusCfg}/>}
+    {page==="nd_consol"&&<NewDashConsolidate cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onOpenCase={(id)=>nav("detail",id)}/>}
+    {page==="nd_bn"&&<NewDashBN cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onOpenCase={(id)=>nav("detail",id)}/>}
         {page.startsWith("dash_")&&(()=>{const dashId=page.replace("dash_","");const dash=dashboards.find(d=>d.id===dashId);return dash?<CustomDashView dash={dash} cases={cases} onNavigate={nav} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} isAdmin={isAdmin}/>:<div style={{padding:"60px 20px",textAlign:"center"}}><Ic n="timeline" s={32} c={C.muted}/><div style={{fontSize:15,fontWeight:700,color:C.text,marginTop:14,marginBottom:8}}>Dashboard not found</div><div style={{fontSize:13,color:C.muted,marginBottom:20}}>This dashboard may have been deleted.</div>{isAdmin&&<button style={btn("primary")} onClick={()=>nav("dashbuilder")}><Ic n="settings" s={14} c="#fff"/> Go to Dashboard Builder</button>}</div>;})()}
         {page==="form1"&&canEdit&&(<div><button style={{...btn("ghost"),marginBottom:20}} onClick={()=>nav("dashboard")}><Ic n="back" s={16} c={C.muted}/> Back</button><Form1 onSubmit={handleForm1Submit} onCancel={()=>nav("dashboard")}/></div>)}
         {page==="form1"&&!canEdit&&(<div style={{textAlign:"center",padding:"60px 20px"}}><div style={{width:56,height:56,background:"#FEE2E2",borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 16px"}}><Ic n="lock" s={24} c="#B91C1C"/></div><div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:8}}>Access Restricted</div><div style={{fontSize:13,color:C.muted}}>You have View Only access. Contact Admin to enable editing.</div><button style={{...btn("outline"),marginTop:20}} onClick={()=>nav("dashboard")}><Ic n="back" s={14} c={C.muted}/> Back to Dashboard</button></div>)}
