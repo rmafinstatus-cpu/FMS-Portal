@@ -8726,6 +8726,223 @@ function ClientShell({isMob,userName,projectCount,onLogout,onChangePassword,defa
   );
 }
 
+// -- MY TASKS (User login) ------------------------------------------------
+// User ko jo projects link hain, unke PENDING steps (FMS1 + FMS2 bank-wise)
+// yahan task list ki tarah dikhte hain. "Mark Done" dabate hi wahi hota hai
+// jo project ke andar Status → Completed karne par hota hai:
+// actual date, doneBy, auto-lock, next step ki planned date (auto-chain),
+// Google Sheet sync (FMS1_UPDATE / FMS2_UPDATE) aur Activity Log.
+const TASK_DONE_ST=["Completed","N/A","Drop Project"];
+const _nextStepId=(steps,stepId)=>{
+  const cur=steps.find(s=>s.id===stepId);
+  if(cur&&cur.nextLink!=null) return cur.nextLink;
+  const ids=steps.map(s=>s.id);const i=ids.indexOf(stepId);
+  return (i>=0&&i<ids.length-1)?ids[i+1]:null;
+};
+function buildMyTasks(cases,fms1Steps,fms2Steps,onlyCurrent){
+  const out=[];
+  (cases||[]).forEach(c=>{
+    // FMS1
+    const f1=c.fms1||{};
+    const p1=fms1Steps.filter(s=>!TASK_DONE_ST.includes((f1[s.id]&&f1[s.id].status)||"Pending"));
+    (onlyCurrent?p1.slice(0,1):p1).forEach(s=>out.push({key:c.id+"|f1|"+s.id,c,stage:"FMS1",bankIdx:null,bankLabel:"",step:s,d:f1[s.id]||{}}));
+    // FMS2 (bank-wise) — sirf Form 2 submit hone ke baad
+    if(c.form2Submitted){
+      const banks=(c.form2Data&&c.form2Data.banks)||[];
+      banks.forEach((b,bi)=>{
+        const bd=(c.bankFms2&&c.bankFms2[bi])||{};
+        // Is bank pe project drop ho gaya to uske tasks nahi dikhenge
+        if(Object.values(bd).some(x=>x&&x.status==="Drop Project")) return;
+        const bankLabel=(b.bank||("Bank "+(bi+1)))+(b.branch?(" – "+b.branch):"");
+        const p2=fms2Steps.filter(s=>!TASK_DONE_ST.includes((bd[s.id]&&bd[s.id].status)||"Pending"));
+        (onlyCurrent?p2.slice(0,1):p2).forEach(s=>out.push({key:c.id+"|f2|"+bi+"|"+s.id,c,stage:"FMS2",bankIdx:bi,bankLabel,step:s,d:bd[s.id]||{}}));
+      });
+    }
+  });
+  return out;
+}
+
+function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSaveCase,onAddActivityLog,onOpenCase}){
+  const bp=useBreakpoint();
+  const isMob=bp==="mobile";
+  const [onlyCurrent,setOnlyCurrent]=useState(true);
+  const [stageF,setStageF]=useState("");
+  const [q,setQ]=useState("");
+  const [confirm,setConfirm]=useState(null); // task jo mark done ho raha hai
+  const [remark,setRemark]=useState("");
+  const [busyKey,setBusyKey]=useState("");
+  const [toast,setToast]=useState(null);
+  const showToast=(msg,ok=true)=>{setToast({msg,ok});setTimeout(()=>setToast(null),3500);};
+  const uname=currentUser?.name||currentUser?.username||"User";
+
+  const tasks=useMemo(()=>buildMyTasks(cases,fms1Steps,fms2Steps,onlyCurrent),[cases,fms1Steps,fms2Steps,onlyCurrent]);
+  const filtered=tasks.filter(t=>{
+    if(stageF&&t.stage!==stageF) return false;
+    if(q){const s=q.toLowerCase();const hay=[t.c.clientName,t.c.id,t.c.clientJobCode,t.c.projectName,t.step.name,t.bankLabel].join(" ").toLowerCase();if(!hay.includes(s)) return false;}
+    return true;
+  });
+  // Project-wise group
+  const groups=[];const gi={};
+  filtered.forEach(t=>{if(gi[t.c.id]==null){gi[t.c.id]=groups.length;groups.push({c:t.c,items:[]});}groups[gi[t.c.id]].items.push(t);});
+  const cnt1=tasks.filter(t=>t.stage==="FMS1").length, cnt2=tasks.filter(t=>t.stage==="FMS2").length;
+
+  const logActivity=(c,fmsStage,bankLabel,stepName,action)=>{
+    const entry={clientJobCode:c.clientJobCode||c.id||"",caseId:c.id,clientName:c.clientName||"",fmsStage,bankLabel:bankLabel||"",stepName:stepName||"",subStepName:"",action,user:uname,timestamp:new Date().toLocaleString("en-IN")};
+    sendToRawDataSheet("LOG_ENTRY",entry);
+    onAddActivityLog&&onAddActivityLog(entry);
+  };
+
+  const markDone=async(t,rmk)=>{
+    if(!canEdit){showToast("You have view-only access. Contact Admin.",false);return;}
+    setBusyKey(t.key);
+    try{
+      const c=t.c;const today=todayStr();const stepId=t.step.id;
+      const finalRemarks=(rmk&&rmk.trim())?rmk.trim():(t.d.remarks||"");
+      if(t.stage==="FMS1"){
+        const prev=c.fms1||{};
+        const updStep={...(prev[stepId]||{}),status:"Completed",actual:(prev[stepId]&&prev[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
+        let nf={...prev,[stepId]:updStep};
+        const nx=_nextStepId(fms1Steps,stepId);
+        if(nx!=null&&(!nf[nx]||!nf[nx].planned)) nf={...nf,[nx]:{...(nf[nx]||{}),planned:today}};
+        await onSaveCase({...c,fms1:nf});
+        logActivity(c,"FMS1",null,t.step.name,"Step Completed");
+        sendToRawDataSheet("FMS1_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",stepName:t.step.name||"",stepNumber:stepId,doer:uname,actual:updStep.actual,remarks:finalRemarks}).then(resp=>{
+          if(!resp||resp.success===false) console.error("⚠ FMS1 sheet sync (My Tasks) failed:",resp&&resp.error);
+        });
+      } else {
+        const bi=t.bankIdx;
+        const allBanks=c.bankFms2||{};
+        const prevBank=allBanks[bi]||{};
+        const updStep={...(prevBank[stepId]||{}),status:"Completed",actual:(prevBank[stepId]&&prevBank[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
+        let nb={...prevBank,[stepId]:updStep};
+        const nx=_nextStepId(fms2Steps,stepId);
+        if(nx!=null&&(!nb[nx]||!nb[nx].planned)) nb={...nb,[nx]:{...(nb[nx]||{}),planned:today}};
+        await onSaveCase({...c,bankFms2:{...allBanks,[bi]:nb}});
+        logActivity(c,"FMS2",t.bankLabel,t.step.name,"Step Completed");
+        sendToRawDataSheet("FMS2_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",bankLabel:t.bankLabel,stepNumber:stepId,doer:uname,actual:updStep.actual,status:mapFms2StatusForSheet("Completed"),remarks:finalRemarks}).then(resp=>{
+          if(!resp||resp.success===false) console.error("⚠ FMS2 sheet sync (My Tasks) failed:",resp&&resp.error);
+        });
+      }
+      showToast("✓ "+t.step.name+" — marked Completed");
+    }catch(e){
+      console.error("My Tasks mark done failed:",e);
+      showToast("Save failed: "+(e&&e.message?e.message:"try again"),false);
+    }finally{
+      setBusyKey("");setConfirm(null);setRemark("");
+    }
+  };
+
+  const chip=(on)=>({padding:"7px 14px",borderRadius:9,border:"1.5px solid "+(on?C.primary:"#DDE3EE"),background:on?"#EFF6FF":"#fff",color:on?C.primary:C.muted,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"});
+
+  if(!linkedCount){
+    return(
+      <div style={{background:"#fff",borderRadius:14,padding:"40px 24px",textAlign:"center",boxShadow:"0 2px 12px rgba(21,87,160,0.08)"}}>
+        <Ic n="folder" s={30} c={C.muted}/>
+        <div style={{fontSize:15,fontWeight:800,color:C.text,marginTop:12,marginBottom:6}}>No projects linked</div>
+        <div style={{fontSize:13,color:C.muted}}>My Tasks shows only the projects linked to you. Ask the Admin to link projects in User Management.</div>
+      </div>
+    );
+  }
+
+  return(
+    <div>
+      {/* Summary + filters */}
+      <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          <button style={chip(stageF==="")} onClick={()=>setStageF("")}>All ({tasks.length})</button>
+          <button style={chip(stageF==="FMS1")} onClick={()=>setStageF("FMS1")}>FMS1 ({cnt1})</button>
+          <button style={chip(stageF==="FMS2")} onClick={()=>setStageF("FMS2")}>FMS2 ({cnt2})</button>
+        </div>
+        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",width:isMob?"100%":"auto"}}>
+          <div style={{position:"relative",flex:isMob?1:"none"}}>
+            <span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)"}}><Ic n="search" s={14} c={C.muted}/></span>
+            <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search client / step / bank" style={{...inp,paddingLeft:32,width:isMob?"100%":240}}/>
+          </div>
+          <label style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:12,fontWeight:700,color:C.text,cursor:"pointer",whiteSpace:"nowrap"}}>
+            <input type="checkbox" checked={!onlyCurrent} onChange={e=>setOnlyCurrent(!e.target.checked)}/> Show all pending steps
+          </label>
+        </div>
+      </div>
+      <div style={{fontSize:11,color:C.muted,marginBottom:12}}>
+        {onlyCurrent?"Showing the current (next pending) step of each project / bank.":"Showing every pending step."}{!canEdit&&" · View-only access — you cannot mark tasks done."}
+      </div>
+
+      {groups.length===0?(
+        <div style={{background:"#fff",borderRadius:14,padding:"40px 24px",textAlign:"center",boxShadow:"0 2px 12px rgba(21,87,160,0.08)"}}>
+          <div style={{width:48,height:48,borderRadius:"50%",background:"#DCFCE7",display:"inline-flex",alignItems:"center",justifyContent:"center"}}><Ic n="check" s={24} c="#16A34A"/></div>
+          <div style={{fontSize:15,fontWeight:800,color:C.text,marginTop:12}}>{q||stageF?"No matching tasks":"All caught up!"}</div>
+          <div style={{fontSize:13,color:C.muted,marginTop:4}}>{q||stageF?"Try a different filter.":"No pending steps in your linked projects."}</div>
+        </div>
+      ):groups.map(g=>(
+        <div key={g.c.id} style={{background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",marginBottom:14,overflow:"hidden",border:"1px solid #E3EAF4"}}>
+          <div style={{padding:isMob?"11px 14px":"12px 18px",background:"linear-gradient(135deg,#F4F8FE,#fff)",borderBottom:"1px solid #E3EAF4",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
+            <div style={{minWidth:0}}>
+              <div style={{fontSize:14,fontWeight:800,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{g.c.clientName||g.c.id}</div>
+              <div style={{fontSize:11,color:C.muted,fontFamily:"monospace",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{g.c.clientJobCode||g.c.id}{g.c.projectName?" · "+g.c.projectName:""}</div>
+            </div>
+            <button onClick={()=>onOpenCase(g.c.id)} style={{...btn("outline"),padding:"6px 12px",fontSize:12,flexShrink:0}}><Ic n="eye" s={13} c={C.text}/>{!isMob&&" Open Project"}</button>
+          </div>
+          {g.items.map(t=>{
+            const subs=t.step.subSteps||[];const sd=t.d.subStepsDone||{};
+            const subDone=subs.filter(ss=>isSubStepOn(sd[ss.id])).length;
+            const stColor=t.stage==="FMS1"?C.warning:"#6366F1";
+            const busy=busyKey===t.key;
+            return(
+              <div key={t.key} style={{display:"flex",alignItems:isMob?"flex-start":"center",flexDirection:isMob?"column":"row",gap:isMob?10:14,padding:isMob?"12px 14px":"12px 18px",borderBottom:"1px solid #F1F4F9"}}>
+                <div style={{display:"flex",alignItems:"center",gap:12,flex:1,minWidth:0}}>
+                  <div style={{width:34,height:34,borderRadius:"50%",background:stColor+"18",color:stColor,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:12,flexShrink:0}}>{t.step.id}</div>
+                  <div style={{minWidth:0}}>
+                    <div style={{fontSize:13,fontWeight:700,color:C.text}}>{t.step.name}</div>
+                    <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",marginTop:4}}>
+                      <span style={{fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:6,background:stColor+"18",color:stColor}}>{t.stage}</span>
+                      {t.bankLabel&&<span style={{fontSize:11,color:C.text,display:"inline-flex",alignItems:"center",gap:4}}><Ic n="bank" s={11} c={C.muted}/>{t.bankLabel}</span>}
+                      <Badge status={t.d.status||"Pending"}/>
+                      {t.d.planned&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="clock" s={11} c={C.muted}/>Planned {t.d.planned}</span>}
+                      {t.d.assignedTo&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="user" s={11} c={C.muted}/>{t.d.assignedTo}</span>}
+                      {subs.length>0&&<span style={{fontSize:11,color:subDone===subs.length?"#16A34A":C.muted}}>Sub-steps {subDone}/{subs.length}</span>}
+                    </div>
+                  </div>
+                </div>
+                <button disabled={!canEdit||busy} onClick={()=>{setConfirm(t);setRemark(t.d.remarks||"");}}
+                  style={{...btn("success"),padding:"8px 16px",fontSize:12,flexShrink:0,opacity:(!canEdit||busy)?0.5:1,cursor:(!canEdit||busy)?"not-allowed":"pointer",width:isMob?"100%":"auto",justifyContent:"center"}}>
+                  <Ic n="check" s={14} c="#fff"/>{busy?"Saving…":"Mark Done"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+
+      {/* Confirm modal */}
+      {confirm&&(
+        <div onClick={()=>!busyKey&&setConfirm(null)} style={{position:"fixed",inset:0,background:"rgba(13,33,55,0.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:9999,padding:16}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:440,padding:22,boxShadow:"0 20px 50px rgba(0,0,0,0.25)"}}>
+            <div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:4}}>Mark step as Completed?</div>
+            <div style={{fontSize:13,color:C.muted,marginBottom:14,lineHeight:1.5}}>
+              <strong style={{color:C.text}}>{confirm.c.clientName}</strong> · {confirm.stage}{confirm.bankLabel?" · "+confirm.bankLabel:""}<br/>
+              Step {confirm.step.id}: <strong style={{color:C.text}}>{confirm.step.name}</strong>
+            </div>
+            {(()=>{const subs=confirm.step.subSteps||[];const sd=confirm.d.subStepsDone||{};const left=subs.filter(ss=>!isSubStepOn(sd[ss.id])).length;return left>0?(
+              <div style={{fontSize:12,color:"#92650A",background:"#FFFBEB",border:"1px solid #FCD34D",borderRadius:8,padding:"8px 12px",marginBottom:12}}>{left} sub-step{left!==1?"s are":" is"} still unchecked.</div>
+            ):null;})()}
+            <label style={lbl}>Remarks (optional)</label>
+            <textarea value={remark} onChange={e=>setRemark(e.target.value)} rows={3} style={{...inp,resize:"vertical"}} placeholder="Add a remark..."/>
+            <div style={{fontSize:11,color:C.muted,marginTop:8}}>Done by <strong>{uname}</strong> · {todayStr()} · Step will be locked after completion.</div>
+            <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:16}}>
+              <button style={btn("outline")} disabled={!!busyKey} onClick={()=>setConfirm(null)}>Cancel</button>
+              <button style={{...btn("success"),opacity:busyKey?0.6:1}} disabled={!!busyKey} onClick={()=>markDone(confirm,remark)}><Ic n="check" s={14} c="#fff"/>{busyKey?"Saving…":"Mark Done"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast&&(
+        <div style={{position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",background:toast.ok?"#15803D":"#B91C1C",color:"#fff",padding:"10px 18px",borderRadius:10,fontSize:13,fontWeight:700,boxShadow:"0 8px 24px rgba(0,0,0,0.2)",zIndex:10000,maxWidth:"90vw"}}>{toast.msg}</div>
+      )}
+    </div>
+  );
+}
+
 // ROOT APP
 export default function App(){
   const bp = useBreakpoint();
@@ -9157,6 +9374,7 @@ const updateProjectStatusCfg = (newCfg) => {
   if(currentUser.role==="user"){
     const myUnread=(firestoreMessages||[]).filter(m=>m.toId===currentUser.id&&!m.read).length;
     const showDetail=page==="detail"&&selCase;
+    const myTaskCount=_linkedIds.length?buildMyTasks(cases,fms1Steps,fms2Steps,true).length:0;
     const bell=(
       <button onClick={()=>nav("inbox")} title="Messages" style={{position:"relative",display:"inline-flex",alignItems:"center",justifyContent:"center",width:isMob?36:40,height:isMob?34:36,background:myUnread?"rgba(245,158,11,0.25)":"rgba(255,255,255,0.1)",border:"1px solid "+(myUnread?"rgba(245,158,11,0.6)":"rgba(255,255,255,0.22)"),borderRadius:9,cursor:"pointer"}}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -9174,7 +9392,22 @@ const updateProjectStatusCfg = (newCfg) => {
         ):page==="inbox"?(
           <UserInbox messages={firestoreMessages||[]} currentUser={currentUser} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} onBack={()=>nav("cases")} cases={cases} onNavigate={nav}/>
         ):(
-          <CasesList cases={cases} onNavigate={nav} canEdit={canEdit} isAdmin={false} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onDeleteCase={firestoreDeleteCase}/>
+          <>
+            {/* User tabs: All Projects | My Tasks */}
+            <div style={{display:"flex",gap:4,background:"#EEF2F8",padding:4,borderRadius:11,marginBottom:16,width:isMob?"100%":"fit-content",boxSizing:"border-box"}}>
+              {[{k:"cases",l:"All Projects",ic:"folder",n:cases.length},{k:"mytasks",l:"My Tasks",ic:"check",n:myTaskCount}].map(t=>{const on=(page==="mytasks")===(t.k==="mytasks");return(
+                <button key={t.k} onClick={()=>nav(t.k)} style={{flex:isMob?1:"none",display:"inline-flex",alignItems:"center",justifyContent:"center",gap:7,padding:isMob?"8px 10px":"8px 20px",borderRadius:9,border:"none",background:on?"#fff":"transparent",color:on?C.primary:C.muted,boxShadow:on?"0 2px 8px rgba(0,0,0,0.1)":"none",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>
+                  <Ic n={t.ic} s={13} c={on?C.primary:C.muted}/>{t.l}
+                  <span style={{minWidth:20,padding:"1px 6px",borderRadius:10,fontSize:10,fontWeight:800,background:on?(t.k==="mytasks"&&t.n>0?"#FEF3C7":"#EFF6FF"):"#E2E8F0",color:on?(t.k==="mytasks"&&t.n>0?"#92650A":C.primary):C.muted}}>{t.n}</span>
+                </button>
+              );})}
+            </div>
+            {page==="mytasks"?(
+              <MyTasks cases={_linkedIds.length?cases:[]} linkedCount={_linkedIds.length} fms1Steps={fms1Steps} fms2Steps={fms2Steps} currentUser={currentUser} canEdit={canEdit} onSaveCase={firestoreSaveCase} onAddActivityLog={firestoreAddActivityLog} onOpenCase={(id)=>nav("detail",id)}/>
+            ):(
+              <CasesList cases={cases} onNavigate={nav} canEdit={canEdit} isAdmin={false} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onDeleteCase={firestoreDeleteCase}/>
+            )}
+          </>
         )}
       </ClientShell>
     );
