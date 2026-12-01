@@ -9,6 +9,21 @@ import { RMA_LOGO, BRAND_NAME, BRAND_SHORT } from "./brandLogo";
 import { db as _fbDb } from "./firebase";
 import { doc as _fsDoc, onSnapshot as _fsOnSnapshot, setDoc as _fsSetDoc } from "firebase/firestore";
 import { requireAdminPassword, guardAdmin } from "./AdminGate";
+import { FN, fmsL, setFmsNames, setFmsRanges } from "./fmsNames";
+
+// ── FMS GROUP (step kis FMS tab me DIKHE) — sirf display ke liye ──────────
+//  Step Settings me kisi bhi step ko kisi bhi FMS me "Move" kar sakte hain.
+//  Kaam karne ka tarika step ki ORIGIN list se hi chalta hai:
+//   • fms1Steps (project-level)  → data.fms1, sheet FMS1_UPDATE
+//   • fms2Steps (bank-wise)      → data.bankFms2, sheet FMS2_UPDATE
+//  Isliye mark-done, auto-chain, sheet-sync, dashboards, reports sab same rehte hain.
+let _extraKeys=null, _extraList=[];
+const setValidExtraKeys=(list)=>{_extraList=list||[];_extraKeys=new Set(_extraList.map(f=>"extra_"+f.id));};
+const stepGroup=(s,origin)=>{const g=s&&s.group;if(!g||g===origin)return origin;if(g==="fms1"||g==="fms2")return g;if(String(g).startsWith("extra_")&&(!_extraKeys||_extraKeys.has(g)))return g;return origin;};
+const groupSteps=(g,f1,f2)=>({f1:(f1||[]).filter(s=>stepGroup(s,"fms1")===g),f2:(f2||[]).filter(s=>stepGroup(s,"fms2")===g)});
+const rangeLabel=(arr)=>{if(!arr||!arr.length)return "No Steps";const ids=arr.map(s=>s.id).sort((a,b)=>a-b);return ids.length===1?"Step "+ids[0]:"Steps "+ids[0]+"-"+ids[ids.length-1];};
+const groupRange=(g,f1,f2)=>{const x=groupSteps(g,f1,f2);return rangeLabel([...x.f1,...x.f2]);};
+const groupName=(g,extraList)=>g==="fms1"||g==="fms2"?FN(g):(((extraList||_extraList||[]).find(f=>"extra_"+f.id===g)||{}).name||g);
 // -- RESPONSIVE HOOK ----------------------------------------------
 function useBreakpoint() {
   const getBreakpoint = () => {
@@ -797,8 +812,8 @@ function BankStatusBadge({status,cfg}){
 const Ring=({val,size=56,color=C.primary})=>{const r=(size-8)/2,circ=2*Math.PI*r,off=circ-(val/100)*circ;return(<svg width={size} height={size}><circle cx={size/2} cy={size/2} r={r} fill="none" stroke="#E8EDF5" strokeWidth={5}/><circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={5} strokeDasharray={circ} strokeDashoffset={off} strokeLinecap="round" transform={"rotate(-90 "+(size/2)+" "+(size/2)+")"} style={{transition:"stroke-dashoffset 0.5s"}}/><text x={size/2} y={size/2+5} textAnchor="middle" fontSize={11} fontWeight="800" fill={color}>{val}%</text></svg>);};
 const Bar=({val,color})=>(<div style={{height:7,background:"#EDF0F7",borderRadius:4,overflow:"hidden"}}><div style={{width:val+"%",height:"100%",background:color,borderRadius:4,transition:"width 0.5s"}}/></div>);
 const Card=({children,style={}})=>(<div style={{background:C.white,borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",overflow:"hidden",...style}}>{children}</div>);
-const CardHead=({title,sub,right})=>(<div style={{padding:"16px 22px",borderBottom:"1px solid "+C.border,display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><div style={{fontWeight:800,fontSize:15,color:C.text}}>{title}</div>{sub&&<div style={{fontSize:12,color:C.muted,marginTop:2}}>{sub}</div>}</div>{right}</div>);
-const Th=({children,style={}})=>(<th style={{padding:"11px 16px",textAlign:"left",fontSize:11,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.4px",background:"#F8FAFC",borderBottom:"1px solid "+C.border,whiteSpace:"nowrap",...style}}>{children}</th>);
+const CardHead=({title,sub,right})=>(<div style={{padding:"16px 22px",borderBottom:"1px solid "+C.border,display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><div style={{fontWeight:800,fontSize:15,color:C.text}}>{fmsL(title)}</div>{sub&&<div style={{fontSize:12,color:C.muted,marginTop:2}}>{fmsL(sub)}</div>}</div>{right}</div>);
+const Th=({children,style={}})=>(<th style={{padding:"11px 16px",textAlign:"left",fontSize:11,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.4px",background:"#F8FAFC",borderBottom:"1px solid "+C.border,whiteSpace:"nowrap",...style}}>{typeof children==="string"?fmsL(children):children}</th>);
 const Td=({children,style={}})=>(<td style={{padding:"11px 16px",borderBottom:"1px solid "+C.border,fontSize:13,color:C.text,verticalAlign:"middle",...style}}>{children}</td>);
 
 function DaysBadge({planned,status}){
@@ -1266,7 +1281,7 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
         </div>
         <div style={{textAlign:"right"}}>
           <div style={{fontSize:20,fontWeight:900,color:bankPct[selBank]>=75?"#166534":bankPct[selBank]>=40?C.accent:C.warning}}>{bankPct[selBank]}%</div>
-          <div style={{fontSize:10,color:C.muted}}>FMS2 Complete</div>
+          <div style={{fontSize:10,color:C.muted}}>{fmsL("FMS2 Complete")}</div>
         </div>
       </div>
 
@@ -1475,16 +1490,16 @@ function StepDashboard({data,fms1Steps:f1s,fms2Steps:f2s}){
         <thead>
           <tr>
             <th colSpan={2} style={{...thS,background:"#0D2137",color:"#fff",textAlign:"left",padding:"8px 10px"}}>Details</th>
-            <th colSpan={fms1Steps.length+1} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff"}}>FMS1</th>
-            <th colSpan={fms2Steps.length+1} style={{...thS,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>FMS2 — Bank Wise</th>
+            <th colSpan={fms1Steps.length+1} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff"}}>{fmsL("FMS1")}</th>
+            <th colSpan={fms2Steps.length+1} style={{...thS,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>{fmsL("FMS2 — Bank Wise")}</th>
           </tr>
           <tr style={{background:"#F8FAFC"}}>
             <th style={{...thS,background:"#F1F5F9",minWidth:110,textAlign:"left",padding:"6px 8px",verticalAlign:"top"}}>Bank</th>
             <th style={{...thS,background:"#F1F5F9",minWidth:60,verticalAlign:"top"}}>Amt(Cr)</th>
             {fms1Steps.map(s=>stepTh(s,"#FFFBEB","#92650A","#B45309",f1Lbl))}
-            <th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:46,verticalAlign:"top"}}>FMS1%</th>
+            <th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:46,verticalAlign:"top"}}>{fmsL("FMS1%")}</th>
             {fms2Steps.map(s=>stepTh(s,"#EFF6FF","#1E40AF","#3B82F6",f2Lbl))}
-            <th style={{...thS,background:"#DBEAFE",color:"#1E40AF",minWidth:46,verticalAlign:"top"}}>FMS2%</th>
+            <th style={{...thS,background:"#DBEAFE",color:"#1E40AF",minWidth:46,verticalAlign:"top"}}>{fmsL("FMS2%")}</th>
           </tr>
         </thead>
         <tbody>
@@ -1567,7 +1582,7 @@ function StepDashboard({data,fms1Steps:f1s,fms2Steps:f2s}){
         <div style={{marginBottom:18,border:"1.5px solid "+col+"55",borderRadius:12,overflow:"hidden"}}>
           <div style={{display:"flex",alignItems:"center",gap:8,padding:"10px 14px",background:col+"14",borderBottom:"1px solid "+col+"33",flexWrap:"wrap"}}>
             <div style={{width:9,height:9,borderRadius:"50%",background:col}}/>
-            <span style={{fontWeight:800,fontSize:13,color:col}}>FMS1 Dashboard</span>
+            <span style={{fontWeight:800,fontSize:13,color:col}}>{fmsL("FMS1 Dashboard")}</span>
             <span style={{fontSize:11,fontWeight:700,color:C.muted}}>— Document Collection · bank processing not started yet</span>
           </div>
           <div style={{overflowX:"auto"}}>
@@ -1575,13 +1590,13 @@ function StepDashboard({data,fms1Steps:f1s,fms2Steps:f2s}){
               <thead>
                 <tr>
                   <th colSpan={2} style={{...thS,background:"#0D2137",color:"#fff",textAlign:"left",padding:"8px 10px"}}>Details</th>
-                  <th colSpan={fms1Steps.length+1} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff"}}>FMS1</th>
+                  <th colSpan={fms1Steps.length+1} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff"}}>{fmsL("FMS1")}</th>
                 </tr>
                 <tr style={{background:"#F8FAFC"}}>
                   <th style={{...thS,background:"#F1F5F9",minWidth:150,textAlign:"left",padding:"6px 8px",verticalAlign:"top"}}>Client Name</th>
                   <th style={{...thS,background:"#F1F5F9",minWidth:130,textAlign:"left",padding:"6px 8px",verticalAlign:"top"}}>Project Name</th>
                   {fms1Steps.map(s=>stepTh(s,"#FFFBEB","#92650A","#B45309",f1Lbl))}
-                  <th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:46,verticalAlign:"top"}}>FMS1%</th>
+                  <th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:46,verticalAlign:"top"}}>{fmsL("FMS1%")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -2187,6 +2202,22 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   );
 
   // Dynamic tabs — step range labels auto-computed from actual configured steps
+  // FMS tab body — us FMS group me jo steps set hain (Step Settings → Move) wo dikhenge.
+  // Project-level steps → StepTracker (data.fms1), bank-wise steps → BankWiseFms2Tracker.
+  // updFms1 / updBankFms2 poori origin list use karte hain, isliye auto-chain + sheet sync same.
+  const renderGroupTrackers=(g,colorOverride,showEmpty)=>{
+    const gs=groupSteps(g,fms1Steps,fms2Steps);
+    const col=colorOverride||(g==="fms2"?C.accent:C.warning);
+    const both=gs.f1.length>0&&gs.f2.length>0;
+    const subHdr=(txt)=>(<div style={{padding:"14px 20px 0",fontSize:11,fontWeight:800,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px"}}>{txt}</div>);
+    if(!gs.f1.length&&!gs.f2.length) return showEmpty?(<div style={{padding:"32px 24px",textAlign:"center",fontSize:13,color:C.muted}}>No steps in {groupName(g,extraFms)} — add or move steps from Step Settings.</div>):null;
+    return(<>
+      {gs.f1.length>0&&<>{both&&subHdr("Project-level steps")}<StepTracker stepDef={gs.f1} stepData={data.fms1} color={col} onChange={updFms1} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms1StepToSheet} onLogActivity={logActivity}/></>}
+      {gs.f2.length>0&&<>{both&&subHdr("Bank-wise steps")}{data.form2Submitted
+        ?<BankWiseFms2Tracker banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={gs.f2} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity}/>
+        :(<div style={{padding:"32px 24px",textAlign:"center"}}><Ic n="lock" s={28} c={C.muted}/><div style={{fontSize:14,fontWeight:700,color:C.text,marginTop:12,marginBottom:6}}>{g==="fms2"?FN("fms2")+" Locked":"Bank-wise steps locked"}</div><div style={{fontSize:12,color:C.muted}}>Submit Form 2 to activate {FN("fms2")} bank-wise processing</div></div>)}</>}
+    </>);
+  };
   // Client login ke liye Response, Timeline, Step Dashboard, Project Info dikhte hain — FMS1/FMS2/extra FMS tabs nahi
   // Client: Project Info sabse pehle, Timeline nahi
   const tabs=clientView?[
@@ -2197,9 +2228,9 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   ]:[
     {key:"response",label:"Response"},
     {key:"reports",label:"Reports"},
-    {key:"fms1",label:"FMS1 — "+stepsRange(fms1Steps),color:"#F59E0B"},
-    {key:"fms2",label:"FMS2 — "+stepsRange(fms2Steps),locked:!data.form2Submitted,color:"#2196F3"},
-    ...(extraFms||[]).map(fms=>({key:"extra_"+fms.id,label:fms.name+" — "+stepsRange(fms.steps||[]),color:fms.color||"#8B5CF6",isExtraFms:true,fmsData:fms})),
+    {key:"fms1",label:FN("fms1")+" — "+groupRange("fms1",fms1Steps,fms2Steps),color:"#F59E0B"},
+    {key:"fms2",label:FN("fms2")+" — "+groupRange("fms2",fms1Steps,fms2Steps),locked:!data.form2Submitted&&groupSteps("fms2",fms1Steps,fms2Steps).f1.length===0,color:"#2196F3"},
+    ...(extraFms||[]).map(fms=>{const gx=groupSteps("extra_"+fms.id,fms1Steps,fms2Steps);return {key:"extra_"+fms.id,label:fms.name+" — "+stepsRange([...(fms.steps||[]),...gx.f1,...gx.f2]),color:fms.color||"#8B5CF6",isExtraFms:true,fmsData:fms};}),
     {key:"timeline",label:"Timeline"},
     {key:"stepdash",label:"Step Dashboard"},
     {key:"info",label:"Project Info"},
@@ -2212,7 +2243,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           <div style={{background:"#fff",borderRadius:16,padding:"28px 30px",maxWidth:440,width:"90%",boxShadow:"0 20px 60px rgba(0,0,0,0.25)",textAlign:"center"}}>
             <div style={{width:52,height:52,background:"#FEE2E2",borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 14px"}}><Ic n="trash" s={24} c="#B91C1C"/></div>
             <div style={{fontSize:17,fontWeight:800,color:"#1A2B45",marginBottom:8}}>Delete {(respDraft.delBanks||[]).length} Bank{(respDraft.delBanks||[]).length>1?"s":""}?</div>
-            <div style={{fontSize:12,color:"#6B7A99",marginBottom:10,lineHeight:1.5}}>These banks and their FMS2 step data will be permanently removed from <strong>{data.clientName}</strong>:</div>
+            <div style={{fontSize:12,color:"#6B7A99",marginBottom:10,lineHeight:1.5}}>{fmsL("These banks and their FMS2 step data will be permanently removed from ")}<strong>{data.clientName}</strong>:</div>
             <div style={{display:"flex",flexDirection:"column",gap:4,marginBottom:20}}>
               {(respDraft.delBanks||[]).slice().sort((a,b)=>a-b).map(bi=>{const b=respDraft.banks[bi]||{};return(<div key={bi} style={{fontSize:12,fontWeight:700,color:"#B91C1C",background:"#FEF2F2",border:"1px solid #FECACA",borderRadius:8,padding:"5px 10px"}}>{b.bank||"Bank"}{b.branch?" – "+b.branch:""}{b.amount?" · Rs."+b.amount+" Cr":""}</div>);})}
             </div>
@@ -2248,7 +2279,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
         <div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:isMob?"flex-start":"flex-end",alignItems:"center",order:isMob?3:0,width:isMob?"100%":"auto"}}>
           {!canEdit&&<span style={{display:"inline-flex",alignItems:"center",gap:5,padding:"6px 12px",borderRadius:20,background:"#F1F5F9",border:"1px solid #CBD5E1",fontSize:12,fontWeight:700,color:"#475569"}}><Ic n="eye" s={13} c="#64748B"/> View Only</span>}
           {isAdmin&&<button style={{...btn("danger"),padding:"8px 14px"}} onClick={()=>setConfirmDel(true)}><Ic n="trash" s={14} c="#B91C1C"/> Delete</button>}
-          {canEdit&&!data.form2Submitted&&fms1Done&&<button style={btn("warning")} onClick={()=>setShowForm2(true)}><Ic n="bell" s={14} c="#fff"/> FMS1 Done! Submit to Bank</button>}
+          {canEdit&&!data.form2Submitted&&fms1Done&&<button style={btn("warning")} onClick={()=>setShowForm2(true)}><Ic n="bell" s={14} c="#fff"/>{fmsL(" FMS1 Done! Submit to Bank")}</button>}
           {canEdit&&!data.form2Submitted&&!fms1Done&&<button style={btn("success")} onClick={()=>setShowForm2(true)}><Ic n="bank" s={14} c="#fff"/> Submit Set to Bank</button>}
           {canEdit&&data.form2Submitted&&<button style={{...btn("outline"),padding:"8px 14px",borderColor:C.accent,color:C.accent}} onClick={()=>setShowForm2(true)}><Ic n="plus" s={14} c={C.accent}/> Add More Banks</button>}
           {canEdit&&<button style={btn(saved?"success":"primary")} onClick={handleSave}><Ic n="save" s={14} c="#fff"/> {saved?"Saved!":"Save Changes"}</button>}
@@ -2266,7 +2297,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       {fms1Done&&!data.form2Submitted&&(
         <div style={{background:"linear-gradient(135deg,#FFF8E7,#FEF3C7)",border:"1.5px solid #FCD34D",borderRadius:12,padding:isMob?"12px 14px":"14px 20px",marginBottom:18,display:"flex",alignItems:"center",gap:12,flexWrap:isMob?"wrap":"nowrap"}}>
           <Ic n="bell" s={20} c="#92650A"/>
-          <div style={{flex:1}}><div style={{fontWeight:800,color:"#92650A",fontSize:14}}>FMS1 100% Complete! · {stepsRange(fms1Steps)}</div><div style={{fontSize:12,color:"#78350F",marginTop:2}}>All {fms1Steps.length} steps done. Submit Form 2 to activate FMS2 bank-wise processing.</div></div>
+          <div style={{flex:1}}><div style={{fontWeight:800,color:"#92650A",fontSize:14}}>{fmsL("FMS1 100% Complete! · ")}{stepsRange(fms1Steps)}</div><div style={{fontSize:12,color:"#78350F",marginTop:2}}>All {fms1Steps.length}{fmsL(" steps done. Submit Form 2 to activate FMS2 bank-wise processing.")}</div></div>
           {canEdit&&<button style={btn("warning")} onClick={()=>setShowForm2(true)}><Ic n="bank" s={14} c="#fff"/> Submit Now</button>}
         </div>
       )}
@@ -2274,8 +2305,8 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       {/* -- FMS Progress Overview -- Professional unified panel */}
       {(()=>{
         const allFmsItems=[
-          {key:"fms1",label:"FMS1",fullLabel:"FMS1 — Document Collection",range:stepsRange(fms1Steps),steps:fms1Steps,pct:p1,color:"#F59E0B",darkColor:"#92650A",lightBg:"#FFFBEB",borderColor:"#FCD34D",icon:"edit",active:true,stepData:data.fms1},
-          {key:"fms2",label:"FMS2",fullLabel:"FMS2 — Bank Processing",range:stepsRange(fms2Steps),steps:fms2Steps,pct:p2,color:"#2196F3",darkColor:"#1E40AF",lightBg:"#EFF6FF",borderColor:"#BFDBFE",icon:"bank",active:data.form2Submitted,stepData:(()=>{
+          {key:"fms1",label:fmsL("FMS1"),fullLabel:fmsL("FMS1 — Document Collection"),range:stepsRange(fms1Steps),steps:fms1Steps,pct:p1,color:"#F59E0B",darkColor:"#92650A",lightBg:"#FFFBEB",borderColor:"#FCD34D",icon:"edit",active:true,stepData:data.fms1},
+          {key:"fms2",label:fmsL("FMS2"),fullLabel:fmsL("FMS2 — Bank Processing"),range:stepsRange(fms2Steps),steps:fms2Steps,pct:p2,color:"#2196F3",darkColor:"#1E40AF",lightBg:"#EFF6FF",borderColor:"#BFDBFE",icon:"bank",active:data.form2Submitted,stepData:(()=>{
             if(!data.form2Submitted||!banks.length) return null;
             return fms2Steps.reduce((acc,s)=>{
               const statuses=banks.map((_,bi)=>{const bd=(data.bankFms2&&data.bankFms2[bi])||{};return (bd[s.id]&&bd[s.id].status)||"Pending";});
@@ -2446,7 +2477,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
               <div style={{background:"#F0FDF4",padding:isMob?"12px 14px":"14px 20px",display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid #BBF7D0"}}>
                 <div style={{width:28,height:28,borderRadius:"50%",background:"#22C55E",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="check" s={14} c="#fff"/></div>
                 <div>
-                  <div style={{fontWeight:800,fontSize:isMob?13:14,color:"#166534"}}>FMS1 Activated — Project Proposal Submitted</div>
+                  <div style={{fontWeight:800,fontSize:isMob?13:14,color:"#166534"}}>{fmsL("FMS1 Activated — Project Proposal Submitted")}</div>
                   <div style={{fontSize:11,color:"#4ADE80",marginTop:1}}>Case ID: {data.id} — Submitted on {data.createdDate}</div>
                 </div>
               </div>
@@ -2501,7 +2532,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                 <div style={{background:"#EFF6FF",padding:isMob?"12px 14px":"14px 20px",display:"flex",alignItems:"center",gap:10,borderBottom:"1px solid #BFDBFE"}}>
                   <div style={{width:28,height:28,borderRadius:"50%",background:"#3B82F6",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="bank" s={14} c="#fff"/></div>
                   <div>
-                    <div style={{fontWeight:800,fontSize:isMob?13:14,color:"#1E40AF"}}>FMS2 Activated — Set Submitted to Bank</div>
+                    <div style={{fontWeight:800,fontSize:isMob?13:14,color:"#1E40AF"}}>{fmsL("FMS2 Activated — Set Submitted to Bank")}</div>
                     <div style={{fontSize:11,color:"#60A5FA",marginTop:1}}>Case ID: {data.id} — Client: {data.clientName} — {banks.length} Banks</div>
                   </div>
                 </div>
@@ -2583,8 +2614,8 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                 <div style={{background:"#FFFBEB",padding:isMob?"12px 14px":"14px 20px",display:"flex",alignItems:"center",gap:10,flexWrap:isMob?"wrap":"nowrap"}}>
                   <div style={{width:28,height:28,borderRadius:"50%",background:"#F59E0B",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="info" s={14} c="#fff"/></div>
                   <div>
-                    <div style={{fontWeight:800,fontSize:14,color:"#92650A"}}>FMS2 Not Yet Activated</div>
-                    <div style={{fontSize:11,color:"#B45309",marginTop:1}}>Submit Form 2 — Set to Bank to activate FMS2 bank-wise processing.</div>
+                    <div style={{fontWeight:800,fontSize:14,color:"#92650A"}}>{fmsL("FMS2 Not Yet Activated")}</div>
+                    <div style={{fontSize:11,color:"#B45309",marginTop:1}}>{fmsL("Submit Form 2 — Set to Bank to activate FMS2 bank-wise processing.")}</div>
                   </div>
                   <button style={{...btn("warning"),marginLeft:isMob?0:"auto",padding:"7px 16px",fontSize:12,...(isMob?{width:"100%",justifyContent:"center"}:{})}} onClick={()=>setShowForm2(true)}><Ic n="bank" s={12} c="#fff"/> Submit Set to Bank</button>
                 </div>
@@ -2592,9 +2623,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
             )}
           </div>
         )}
-        {!clientView&&tab==="fms1"&&<StepTracker stepDef={fms1Steps} stepData={data.fms1} color={C.warning} onChange={updFms1} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms1StepToSheet} onLogActivity={logActivity}/>}
-        {!clientView&&tab==="fms2"&&data.form2Submitted&&<BankWiseFms2Tracker banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={fms2Steps} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity}/>}
-        {!clientView&&tab==="fms2"&&!data.form2Submitted&&(<div style={{padding:"32px 24px",textAlign:"center"}}><Ic n="lock" s={28} c={C.muted}/><div style={{fontSize:14,fontWeight:700,color:C.text,marginTop:12,marginBottom:6}}>FMS2 Locked</div><div style={{fontSize:12,color:C.muted}}>Submit Form 2 to activate FMS2 bank-wise processing</div></div>)}
+        {!clientView&&(tab==="fms1"||tab==="fms2")&&renderGroupTrackers(tab,null,true)}
         {/* Extra FMS tabs — read-only step tracker using project's fms1 data as placeholder (or custom data if added later) */}
         {!clientView&&tab.startsWith("extra_")&&(()=>{
           const fmsId=tab.replace("extra_","");
@@ -2623,6 +2652,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                 <span style={{fontSize:11,color:C.muted}}>· {stepsRange(fmsSteps)} · {fmsSteps.length} steps</span>
               </div>
               <StepTracker stepDef={fmsSteps} stepData={fmsStepData} color={fmsColor} onChange={updExtraFms} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin}/>
+              {renderGroupTrackers("extra_"+fmsId,fmsColor,false)}
             </div>
           );
         })()}
@@ -2630,9 +2660,10 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
         {tab==="timeline"&&(
           <div style={{padding:isMob?"14px":"24px"}}>
             <div style={{fontWeight:800,fontSize:14,color:C.text,marginBottom:16}}>Activity Timeline</div>
-            {[...fms1Steps,...fms2Steps].map(step=>{
-              if(step.id>8&&!data.form2Submitted) return null;
-              if(step.id>8) return banks.map((bank,bi)=>{
+            {[...fms1Steps,...fms2Steps].map((step,_si)=>{
+              const _isBankStep=_si>=fms1Steps.length;
+              if(_isBankStep&&!data.form2Submitted) return null;
+              if(_isBankStep) return banks.map((bank,bi)=>{
                 const bd=(data.bankFms2&&data.bankFms2[bi])||{};
                 const d=bd[step.id]||{};
                 if(!d.actual&&!d.planned) return null;
@@ -2652,7 +2683,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
               return(<div key={step.id} style={{display:"flex",gap:12,marginBottom:10,alignItems:"flex-start"}}>
                 <div style={{width:28,height:28,borderRadius:"50%",background:d.status==="Completed"?"#DCFCE7":ov?"#FEE2E2":"#FFFBEB",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><span style={{fontSize:11,fontWeight:800,color:d.status==="Completed"?"#166534":ov?"#B91C1C":C.warning}}>{step.id}</span></div>
                 <div style={{flex:1,background:"#FAFBFF",borderRadius:8,padding:"8px 12px",border:"1px solid "+C.border}}>
-                  <div style={{fontWeight:700,fontSize:12,color:C.text}}>Step {step.id} — FMS1</div>
+                  <div style={{fontWeight:700,fontSize:12,color:C.text}}>Step {step.id} — {groupName(stepGroup(step,"fms1"),extraFms)}</div>
                   <div style={{fontSize:11,color:C.muted,marginTop:2}}>{step.name}</div>
                   <div style={{display:"flex",gap:8,marginTop:4,alignItems:"center"}}><Badge status={d.status||"Pending"}/>{d.planned&&<span style={{fontSize:10,color:C.muted}}>Plan: {d.planned}</span>}{d.actual&&<span style={{fontSize:10,color:C.success}}>Done: {d.actual}</span>}<DaysBadge planned={d.planned} status={d.status||"Pending"}/></div>
                 </div>
@@ -2708,7 +2739,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
         {tab==="info"&&(
           <div style={{padding:isMob?"14px":"24px"}}>
             <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"repeat(3,1fr)",gap:isMob?10:14,marginBottom:20}}>
-              {[{label:"Project ID",val:data.id},{label:"Client Name",val:data.clientName},{label:"Project Name",val:data.projectName},{label:"Proposal Type",val:data.proposalType},{label:"Concerned Person",val:data.concernedPerson},{label:"Team Leader",val:data.teamLeader},{label:"Assistant",val:data.assistant},{label:"Registered Date",val:data.createdDate},{label:"FMS2 Status",val:data.form2Submitted?"Activated ("+banks.length+" banks)":"Pending"}].map(it=>(<div key={it.label} style={{background:"#F8FAFC",borderRadius:8,padding:isMob?"10px 12px":"12px 16px",minWidth:0}}><div style={{fontSize:isMob?10:11,fontWeight:700,color:C.muted,textTransform:"uppercase",marginBottom:4}}>{it.label}</div><div style={{fontSize:isMob?13:14,fontWeight:700,color:C.text,wordBreak:"break-word"}}>{it.val||"—"}</div></div>))}
+              {[{label:"Project ID",val:data.id},{label:"Client Name",val:data.clientName},{label:"Project Name",val:data.projectName},{label:"Proposal Type",val:data.proposalType},{label:"Concerned Person",val:data.concernedPerson},{label:"Team Leader",val:data.teamLeader},{label:"Assistant",val:data.assistant},{label:"Registered Date",val:data.createdDate},{label:fmsL("FMS2 Status"),val:data.form2Submitted?"Activated ("+banks.length+" banks)":"Pending"}].map(it=>(<div key={it.label} style={{background:"#F8FAFC",borderRadius:8,padding:isMob?"10px 12px":"12px 16px",minWidth:0}}><div style={{fontSize:isMob?10:11,fontWeight:700,color:C.muted,textTransform:"uppercase",marginBottom:4}}>{it.label}</div><div style={{fontSize:isMob?13:14,fontWeight:700,color:C.text,wordBreak:"break-word"}}>{it.val||"—"}</div></div>))}
             </div>
             {data.loanAmounts&&Object.values(data.loanAmounts).some(v=>v)&&(<div style={{marginBottom:20}}><div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:10}}>Loan Amounts (Rs. Crores)</div><div style={{display:"flex",flexWrap:"wrap",gap:8}}>{Object.entries(data.loanAmounts).filter(([,v])=>v).map(([k,v])=>(<span key={k} style={{background:"#EFF6FF",border:"1px solid #BFDBFE",borderRadius:20,padding:"5px 14px",fontSize:13,fontWeight:700,color:C.primary}}>{LOAN_LABELS[k]||k}: Rs.{v} Cr</span>))}</div></div>)}
             {data.form2Submitted&&banks.length>0&&(
@@ -2755,7 +2786,7 @@ function Dashboard({cases,onNavigate,canEdit=true,fms1Steps:f1s,fms2Steps:f2s,pr
       const d=c.fms1[step.id]||{};
       if(!d.planned||d.status==="Completed"||d.status==="N/A") return;
       const diff=daysDiff(d.planned);
-      if(diff!==null&&diff>=-14&&diff<=7&&(SHOW_OVERDUE||diff<=0)) upcoming.push({caseId:c.id,client:c.clientName,stepId:step.id,bank:"FMS1",planned:d.planned,diff,overdue:diff>0});
+      if(diff!==null&&diff>=-14&&diff<=7&&(SHOW_OVERDUE||diff<=0)) upcoming.push({caseId:c.id,client:c.clientName,stepId:step.id,bank:groupName(stepGroup(step,"fms1"),_extraList),planned:d.planned,diff,overdue:diff>0});
     });
     if(c.form2Submitted){
       const banks=(c.form2Data&&c.form2Data.banks)||[];
@@ -2903,7 +2934,7 @@ function Dashboard({cases,onNavigate,canEdit=true,fms1Steps:f1s,fms2Steps:f2s,pr
 
   // -- Print / Export --
   const exportCsv=()=>{
-    const headers=["Project ID","Client Name","Proposal Type","Team Leader","FMS1%","FMS2%","Banks","Total Loan (Cr)"];
+    const headers=["Project ID","Client Name","Proposal Type","Team Leader",fmsL("FMS1%"),fmsL("FMS2%"),"Banks","Total Loan (Cr)"];
     const rows=cases.map(c=>{
       const p1=calcPct(c.fms1,fms1Steps);
       const banks=(c.form2Data&&c.form2Data.banks)||[];
@@ -2975,7 +3006,7 @@ function Dashboard({cases,onNavigate,canEdit=true,fms1Steps:f1s,fms2Steps:f2s,pr
             {visiblePills.map(p=>(
               <div key={p.id} style={{background:"#fff",borderRadius:12,padding:isMob?"12px 14px":"18px 20px",boxShadow:"0 2px 10px rgba(21,87,160,0.07)",borderLeft:"4px solid "+p.color}}>
                 <div style={{fontSize:p.id==="loan"?(isMob?14:20):(isMob?24:34),fontWeight:900,color:p.color}}>{statValMap[p.id]??0}</div>
-                <div style={{fontWeight:700,color:C.text,fontSize:isMob?11:13}}>{p.label}</div>
+                <div style={{fontWeight:700,color:C.text,fontSize:isMob?11:13}}>{fmsL(p.label)}</div>
                 {!isMob&&<div style={{fontSize:11,color:C.muted,marginTop:2}}>{statSubMap[p.id]||""}</div>}
               </div>
             ))}
@@ -3101,13 +3132,13 @@ function Dashboard({cases,onNavigate,canEdit=true,fms1Steps:f1s,fms2Steps:f2s,pr
           </div>
         </Card>
         <Card>
-          <CardHead title="Turnaround Time & Bank Performance" sub="FMS1 avg TAT — Bank-wise FMS2 completion"/>
+          <CardHead title="Turnaround Time & Bank Performance" sub={fmsL("FMS1 avg TAT — Bank-wise FMS2 completion")}/>
           <div style={{padding:"16px 20px"}}>
             <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14,padding:"10px 14px",background:"#EFF6FF",borderRadius:8,border:"1px solid #BFDBFE"}}>
               <Ic n="clock" s={20} c={C.accent}/>
               <div>
                 <div style={{fontSize:18,fontWeight:900,color:C.accent}}>{tatDays!=null?tatDays+" days":"—"}</div>
-                <div style={{fontSize:11,color:C.muted}}>Average FMS1 turnaround time (creation → 100%)</div>
+                <div style={{fontSize:11,color:C.muted}}>{fmsL("Average FMS1 turnaround time (creation → 100%)")}</div>
               </div>
             </div>
             {bankPerf.length>0?(
@@ -3145,7 +3176,7 @@ function Dashboard({cases,onNavigate,canEdit=true,fms1Steps:f1s,fms2Steps:f2s,pr
                   <div style={{display:"flex",gap:6,marginTop:2,alignItems:"center",flexWrap:"wrap"}}>
                     <span style={{fontFamily:"monospace",fontSize:10,fontWeight:700,color:C.primary}}>{ev.caseId}</span>
                     <span style={{fontSize:10,color:C.muted}}>{ev.clientName}</span>
-                    <span style={{fontSize:9,fontWeight:700,padding:"1px 6px",borderRadius:10,background:ev.fmsStage==="FMS1"?"#FFF8E7":"#EFF6FF",color:ev.fmsStage==="FMS1"?"#92650A":C.accent}}>{ev.fmsStage}</span>
+                    <span style={{fontSize:9,fontWeight:700,padding:"1px 6px",borderRadius:10,background:ev.fmsStage==="FMS1"?"#FFF8E7":"#EFF6FF",color:ev.fmsStage==="FMS1"?"#92650A":C.accent}}>{fmsL(ev.fmsStage)}</span>
                     {ev.bankLabel&&<span style={{fontSize:9,color:C.muted}}>{ev.bankLabel}</span>}
                     <span style={{fontSize:9,color:C.muted,marginLeft:"auto"}}>{ev.at}</span>
                   </div>
@@ -3203,14 +3234,14 @@ function Dashboard({cases,onNavigate,canEdit=true,fms1Steps:f1s,fms2Steps:f2s,pr
                   <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
                     <div>
                       <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
-                        <span style={{fontSize:10,fontWeight:700,color:"#92650A"}}>FMS1</span>
+                        <span style={{fontSize:10,fontWeight:700,color:"#92650A"}}>{fmsL("FMS1")}</span>
                         <span style={{fontSize:10,fontWeight:800,color:"#92650A"}}>{p1}%</span>
                       </div>
                       <Bar val={p1} color={C.warning}/>
                     </div>
                     <div>
                       <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
-                        <span style={{fontSize:10,fontWeight:700,color:"#1E40AF"}}>{c.form2Submitted?"FMS2":"FMS2"}</span>
+                        <span style={{fontSize:10,fontWeight:700,color:"#1E40AF"}}>{c.form2Submitted?fmsL("FMS2"):fmsL("FMS2")}</span>
                         <span style={{fontSize:10,fontWeight:800,color:"#1E40AF"}}>{p2}%</span>
                       </div>
                       <Bar val={p2} color={C.accent}/>
@@ -3225,7 +3256,7 @@ function Dashboard({cases,onNavigate,canEdit=true,fms1Steps:f1s,fms2Steps:f2s,pr
           /* Desktop: table view */
           <div style={{overflowX:"auto"}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
-            <thead><tr><Th>Project ID</Th><Th>Client Name</Th><Th>Type</Th><Th>Team Leader</Th><Th>FMS1 %</Th><Th>FMS2 %</Th><Th>Banks</Th><Th>Stage</Th>{psc.showInDashboard!==false&&<Th>Status</Th>}</tr></thead>
+            <thead><tr><Th>Project ID</Th><Th>Client Name</Th><Th>Type</Th><Th>Team Leader</Th><Th>{fmsL("FMS1 %")}</Th><Th>{fmsL("FMS2 %")}</Th><Th>Banks</Th><Th>Stage</Th>{psc.showInDashboard!==false&&<Th>Status</Th>}</tr></thead>
             <tbody>
               {cases.slice(0,6).map(c=>{
                 const p1=calcPct(c.fms1,fms1Steps);
@@ -3314,8 +3345,8 @@ function CasesList({cases,onNavigate,canEdit=true,isAdmin=false,fms1Steps:f1s,fm
           <select style={{...sel,width:isMob?150:180,fontSize:12}} value={filterLeader} onChange={e=>setFilterLeader(e.target.value)}><option value="">All Leaders</option>{TEAM_LEADERS.map(t=><option key={t}>{t}</option>)}</select>
           <select style={{...sel,width:isMob?130:140,fontSize:12}} value={filterStage} onChange={e=>setFilterStage(e.target.value)}>
             <option value="">All Stages</option>
-            <option value="fms1">FMS1 Active</option>
-            <option value="fms2">FMS2 Active</option>
+            <option value="fms1">{fmsL("FMS1 Active")}</option>
+            <option value="fms2">{fmsL("FMS2 Active")}</option>
             <option value="done">Completed</option>
             {(()=>{const psCfgF=psc||getProjectStatusCfg();const psL=psCfgF.labels||DEFAULT_PROJECT_STATUS_CFG.labels;return[{v:"running",l:psL.running||"Running"},{v:"drop",l:psL.drop||"Drop"},{v:"postSanction",l:psL.postSanction||"Post Sanction"},{v:"withdraw",l:psL.withdraw||"Withdraw"}].map(f=>(<option key={f.v} value={"ps_"+f.v}>{f.l}</option>));})()}
           </select>
@@ -3359,8 +3390,8 @@ function CasesList({cases,onNavigate,canEdit=true,isAdmin=false,fms1Steps:f1s,fm
                   </div>
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-                  <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}><span style={{fontSize:10,fontWeight:700,color:"#92650A"}}>FMS1</span><span style={{fontSize:10,fontWeight:800,color:"#92650A"}}>{p1}%</span></div><Bar val={p1} color={C.warning}/></div>
-                  <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}><span style={{fontSize:10,fontWeight:700,color:"#1E40AF"}}>{c.form2Submitted?"FMS2":"FMS2"}</span><span style={{fontSize:10,fontWeight:800,color:"#1E40AF"}}>{p2}%</span></div><Bar val={p2} color={C.accent}/></div>
+                  <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}><span style={{fontSize:10,fontWeight:700,color:"#92650A"}}>{fmsL("FMS1")}</span><span style={{fontSize:10,fontWeight:800,color:"#92650A"}}>{p1}%</span></div><Bar val={p1} color={C.warning}/></div>
+                  <div><div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}><span style={{fontSize:10,fontWeight:700,color:"#1E40AF"}}>{c.form2Submitted?fmsL("FMS2"):fmsL("FMS2")}</span><span style={{fontSize:10,fontWeight:800,color:"#1E40AF"}}>{p2}%</span></div><Bar val={p2} color={C.accent}/></div>
                 </div>
               </div>
             );
@@ -3370,7 +3401,7 @@ function CasesList({cases,onNavigate,canEdit=true,isAdmin=false,fms1Steps:f1s,fm
       <Card>
         <div style={{overflowX:"auto"}}>
           <table style={{width:"100%",borderCollapse:"collapse",minWidth:900}}>
-            <thead><tr>{canEdit&&onDeleteCase&&<Th style={{width:36}}><input type="checkbox" checked={allFilteredSelected} onChange={toggleSelectAll} style={{cursor:"pointer",width:15,height:15}}/></Th>}<Th>Project ID</Th><Th>Client Name</Th><Th>Team Leader</Th><Th>FMS1 Progress</Th><Th>FMS2 Progress</Th>{SHOW_OVERDUE&&<Th>Overdue</Th>}{psc.showInAllProjects!==false&&<Th>Status</Th>}<Th>Action</Th></tr></thead>
+            <thead><tr>{canEdit&&onDeleteCase&&<Th style={{width:36}}><input type="checkbox" checked={allFilteredSelected} onChange={toggleSelectAll} style={{cursor:"pointer",width:15,height:15}}/></Th>}<Th>Project ID</Th><Th>Client Name</Th><Th>Team Leader</Th><Th>{fmsL("FMS1 Progress")}</Th><Th>{fmsL("FMS2 Progress")}</Th>{SHOW_OVERDUE&&<Th>Overdue</Th>}{psc.showInAllProjects!==false&&<Th>Status</Th>}<Th>Action</Th></tr></thead>
             <tbody>
               {filtered.length===0&&<tr><Td colSpan={8} style={{textAlign:"center",color:C.muted,padding:"30px"}}>No projects match your filters</Td></tr>}
               {filtered.map(c=>{
@@ -3403,7 +3434,7 @@ function CasesList({cases,onNavigate,canEdit=true,isAdmin=false,fms1Steps:f1s,fm
                       {/* FMS1 segmented bar */}
                       <div style={{marginBottom:4}}>
                         <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
-                          <span style={{fontSize:10,fontWeight:700,color:"#92650A"}}>FMS1</span>
+                          <span style={{fontSize:10,fontWeight:700,color:"#92650A"}}>{fmsL("FMS1")}</span>
                           <span style={{fontSize:10,fontWeight:800,color:p1===100?"#166534":"#92650A"}}>{p1}%</span>
                         </div>
                         <div style={{display:"flex",gap:1.5,height:6,borderRadius:4,overflow:"hidden"}}>
@@ -3425,7 +3456,7 @@ function CasesList({cases,onNavigate,canEdit=true,isAdmin=false,fms1Steps:f1s,fm
                       {c.form2Submitted?(
                         <div>
                           <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
-                            <span style={{fontSize:10,fontWeight:700,color:"#1E40AF"}}>FMS2</span>
+                            <span style={{fontSize:10,fontWeight:700,color:"#1E40AF"}}>{fmsL("FMS2")}</span>
                             <span style={{fontSize:10,fontWeight:800,color:p2===100?"#166534":"#1E40AF"}}>{p2}%</span>
                           </div>
                           {/* Per-bank mini rings */}
@@ -3792,13 +3823,13 @@ function AllProjectsDashboard({cases,onNavigate,fms1Steps:f1s,fms2Steps:f2s,sec6
         <div style={{position:"absolute",top:-30,right:-30,width:160,height:160,borderRadius:"50%",background:"rgba(255,255,255,0.05)"}}/>
         <div style={{fontSize:11,color:"rgba(255,255,255,0.55)",fontWeight:700,textTransform:"uppercase",letterSpacing:"1.5px",marginBottom:6}}>All Projects</div>
         <div style={{fontSize:24,fontWeight:900,color:"#fff",marginBottom:4}}>Bank-wise Step Dashboard</div>
-        <div style={{fontSize:12,color:"rgba(255,255,255,0.65)"}}>CA-wise project tracking with per-bank FMS2 step status</div>
+        <div style={{fontSize:12,color:"rgba(255,255,255,0.65)"}}>{fmsL("CA-wise project tracking with per-bank FMS2 step status")}</div>
         <div style={{display:"flex",gap:10,marginTop:14,flexWrap:"wrap"}}>
           {(()=>{
             const hs=sec6cfg?.headerStats||{};
             const fixedCards=[
               {key:"showHdr_total",label:"Total Projects",val:cases.length,bg:"rgba(255,255,255,0.12)"},
-              {key:"showHdr_fms2",label:"FMS2 Active",val:cases.filter(c=>c.form2Submitted).length,bg:"rgba(33,150,243,0.3)"},
+              {key:"showHdr_fms2",label:fmsL("FMS2 Active"),val:cases.filter(c=>c.form2Submitted).length,bg:"rgba(33,150,243,0.3)"},
               {key:"showHdr_overdue",label:"Overdue Steps",val:totalOverdue,bg:totalOverdue>0?"rgba(239,68,68,0.3)":"rgba(34,197,94,0.2)"},
             ].filter(x=>SHOW_OVERDUE||x.key!=="showHdr_overdue");
             return fixedCards.map(stat=>hs[stat.key]!==false&&(
@@ -3853,8 +3884,8 @@ function AllProjectsDashboard({cases,onNavigate,fms1Steps:f1s,fms2Steps:f2s,sec6
               </div>
             </div>
             <div style={{padding:"10px 14px"}}>
-              <div style={{marginBottom:6}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:10,fontWeight:700,color:C.muted}}>FMS1</span><span style={{fontSize:10,fontWeight:800,color:C.warning}}>{ca.avgFms1}%</span></div><div style={{height:5,background:"#F1F5F9",borderRadius:3,overflow:"hidden"}}><div style={{width:ca.avgFms1+"%",height:"100%",background:"linear-gradient(90deg,#B45309,#F59E0B)",borderRadius:3}}/></div></div>
-              <div style={{marginBottom:8}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:10,fontWeight:700,color:C.muted}}>FMS2 ({ca.fms2Count} active)</span><span style={{fontSize:10,fontWeight:800,color:C.accent}}>{ca.avgFms2}%</span></div><div style={{height:5,background:"#F1F5F9",borderRadius:3,overflow:"hidden"}}><div style={{width:ca.avgFms2+"%",height:"100%",background:"linear-gradient(90deg,#1557A0,#2196F3)",borderRadius:3}}/></div></div>
+              <div style={{marginBottom:6}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:10,fontWeight:700,color:C.muted}}>{fmsL("FMS1")}</span><span style={{fontSize:10,fontWeight:800,color:C.warning}}>{ca.avgFms1}%</span></div><div style={{height:5,background:"#F1F5F9",borderRadius:3,overflow:"hidden"}}><div style={{width:ca.avgFms1+"%",height:"100%",background:"linear-gradient(90deg,#B45309,#F59E0B)",borderRadius:3}}/></div></div>
+              <div style={{marginBottom:8}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:2}}><span style={{fontSize:10,fontWeight:700,color:C.muted}}>{fmsL("FMS2 (")}{ca.fms2Count} active)</span><span style={{fontSize:10,fontWeight:800,color:C.accent}}>{ca.avgFms2}%</span></div><div style={{height:5,background:"#F1F5F9",borderRadius:3,overflow:"hidden"}}><div style={{width:ca.avgFms2+"%",height:"100%",background:"linear-gradient(90deg,#1557A0,#2196F3)",borderRadius:3}}/></div></div>
               <div style={{display:"flex",justifyContent:"space-between",paddingTop:6,borderTop:"1px solid #F1F5F9"}}>
                 <span style={{fontSize:10,color:C.muted}}>Overall: <strong style={{color:ca.col.text}}>{ca.overall}%</strong></span>
               </div>
@@ -3877,7 +3908,7 @@ function AllProjectsDashboard({cases,onNavigate,fms1Steps:f1s,fms2Steps:f2s,sec6
       {/* Filter bar */}
       <div className="no-print" style={{background:"#fff",borderRadius:12,padding:"10px 16px",marginBottom:14,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",boxShadow:"0 1px 4px rgba(21,87,160,0.06)",border:"1px solid "+C.border}}>
         <span style={{fontSize:12,fontWeight:700,color:C.muted}}>Filter:</span>
-        {[{v:"all",l:"All"},{v:"fms1",l:"FMS1 Only"},{v:"fms2",l:"FMS2 Only"}].map(f=>(<button key={f.v} onClick={()=>setSelFMS(f.v)} style={{padding:"4px 12px",borderRadius:20,border:"none",cursor:"pointer",fontWeight:700,fontSize:11,fontFamily:"inherit",background:selFMS===f.v?(f.v==="fms1"?"linear-gradient(135deg,#B45309,#F59E0B)":f.v==="fms2"?"linear-gradient(135deg,#1557A0,#2196F3)":"linear-gradient(135deg,#0D2137,#1557A0)"):"#F1F5F9",color:selFMS===f.v?"#fff":C.muted}}>{f.l}</button>))}
+        {[{v:"all",l:"All"},{v:"fms1",l:fmsL("FMS1 Only")},{v:"fms2",l:fmsL("FMS2 Only")}].map(f=>(<button key={f.v} onClick={()=>setSelFMS(f.v)} style={{padding:"4px 12px",borderRadius:20,border:"none",cursor:"pointer",fontWeight:700,fontSize:11,fontFamily:"inherit",background:selFMS===f.v?(f.v==="fms1"?"linear-gradient(135deg,#B45309,#F59E0B)":f.v==="fms2"?"linear-gradient(135deg,#1557A0,#2196F3)":"linear-gradient(135deg,#0D2137,#1557A0)"):"#F1F5F9",color:selFMS===f.v?"#fff":C.muted}}>{f.l}</button>))}
         <div style={{width:1,height:18,background:C.border,margin:"0 4px"}}/>
         {/* Project Status multi-select */}
         {(()=>{
@@ -3943,16 +3974,16 @@ function AllProjectsDashboard({cases,onNavigate,fms1Steps:f1s,fms2Steps:f2s,sec6
               <tr>
                 <th colSpan={4} style={{...thS,background:"#0D2137",color:"rgba(255,255,255,0.7)",textAlign:"left",padding:"8px 10px",borderRight:"1px solid rgba(255,255,255,0.1)"}}>{tHdrs.projectDetails||"Project Details"}</th>
                 <th style={{...thS,background:"#374151",color:"rgba(255,255,255,0.6)",padding:"8px 8px",minWidth:100,borderRight:"2px solid rgba(255,255,255,0.15)"}}>Bank / Branch</th>
-                {(selFMS==="all"||selFMS==="fms1")&&<th colSpan={DASH_FMS1.length+1} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff",borderRight:"2px solid #fff"}}>{tHdrs.fms1Header||"FMS1 — Document Collection"}</th>}
-                {(selFMS==="all"||selFMS==="fms2")&&<th colSpan={DASH_FMS2.length+1} style={{...thS,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>{tHdrs.fms2Header||"FMS2 — Bank Processing"}</th>}
+                {(selFMS==="all"||selFMS==="fms1")&&<th colSpan={DASH_FMS1.length+1} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff",borderRight:"2px solid #fff"}}>{fmsL(tHdrs.fms1Header||"FMS1 — Document Collection")}</th>}
+                {(selFMS==="all"||selFMS==="fms2")&&<th colSpan={DASH_FMS2.length+1} style={{...thS,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>{fmsL(tHdrs.fms2Header||"FMS2 — Bank Processing")}</th>}
               </tr>
               <tr style={{background:"#F8FAFC"}}>
                 {[{l:"#",w:30},{l:"Project ID",w:90},{l:"Client",w:140},{l:"CA",w:110}].map(h=>(<th key={h.l} style={{...thS,textAlign:"left",minWidth:h.w,background:"#F8FAFC",color:C.muted,padding:"7px 8px"}}>{h.l}</th>))}
                 <th style={{...thS,background:"#F1F5F9",color:C.muted,minWidth:100,textAlign:"left",padding:"7px 8px",borderRight:"2px solid "+C.border}}>Bank / Branch</th>
                 {(selFMS==="all"||selFMS==="fms1")&&DASH_FMS1.map(s=>(<th key={s.id} title={s.fullName} style={{...thS,background:"#FFFBEB",color:"#92650A",minWidth:72,maxWidth:96,whiteSpace:"normal",verticalAlign:"top"}}><div style={{fontSize:9,fontWeight:800,lineHeight:1.2}}>{s.colId}</div><div style={{fontSize:8,fontWeight:600,lineHeight:1.25,marginTop:2,color:"#B45309"}}>{s.fullName}</div></th>))}
-                {(selFMS==="all"||selFMS==="fms1")&&<th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:44,borderRight:"2px solid #CBD5E1"}}>{tHdrs.fms1Pct||"FMS1%"}</th>}
+                {(selFMS==="all"||selFMS==="fms1")&&<th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:44,borderRight:"2px solid #CBD5E1"}}>{fmsL(tHdrs.fms1Pct||"FMS1%")}</th>}
                 {(selFMS==="all"||selFMS==="fms2")&&DASH_FMS2.map(s=>(<th key={s.id} title={s.fullName} style={{...thS,background:"#EFF6FF",color:"#1E40AF",minWidth:72,maxWidth:96,whiteSpace:"normal",verticalAlign:"top"}}><div style={{fontSize:9,fontWeight:800,lineHeight:1.2}}>{s.colId}</div><div style={{fontSize:8,fontWeight:600,lineHeight:1.25,marginTop:2,color:"#2563EB"}}>{s.fullName}</div></th>))}
-                {(selFMS==="all"||selFMS==="fms2")&&<th style={{...thS,background:"#DBEAFE",color:"#1E40AF",minWidth:44}}>{tHdrs.fms2Pct||"FMS2%"}</th>}
+                {(selFMS==="all"||selFMS==="fms2")&&<th style={{...thS,background:"#DBEAFE",color:"#1E40AF",minWidth:44}}>{fmsL(tHdrs.fms2Pct||"FMS2%")}</th>}
               </tr>
             </thead>
             <tbody>{buildRows(sd.list)}</tbody>
@@ -3966,7 +3997,7 @@ function AllProjectsDashboard({cases,onNavigate,fms1Steps:f1s,fms2Steps:f2s,sec6
         {/* Legend */}
         <div style={{padding:"10px 16px",background:"#F8FAFC",display:"flex",gap:12,flexWrap:"wrap",alignItems:"center"}}>
           <span style={{fontSize:11,fontWeight:700,color:C.muted}}>Legend:</span>
-          {[{bg:"#DCFCE7",tc:"#15803D",label:"✓ Done"},{bg:"#FEF9C3",tc:"#92650A",label:"In Progress"},{bg:"#EFF6FF",tc:"#1D4ED8",label:"Planned"},{bg:"#FEE2E2",tc:"#B91C1C",label:"? Overdue"},{bg:"#F1F5F9",tc:"#64748B",label:"NA"},{bg:"#FAFAFA",tc:"#D1D5DB",label:"— Empty"},{bg:"#F8FAFC",tc:"#CBD5E1",label:"?? FMS2 Locked"}].filter(l=>SHOW_OVERDUE||!/Overdue/.test(l.label)).map(l=>(<span key={l.label} style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:10,color:l.tc}}><span style={{width:12,height:12,borderRadius:2,background:l.bg,border:"1px solid "+C.border,display:"inline-block"}}/>{l.label}</span>))}
+          {[{bg:"#DCFCE7",tc:"#15803D",label:"✓ Done"},{bg:"#FEF9C3",tc:"#92650A",label:"In Progress"},{bg:"#EFF6FF",tc:"#1D4ED8",label:"Planned"},{bg:"#FEE2E2",tc:"#B91C1C",label:"? Overdue"},{bg:"#F1F5F9",tc:"#64748B",label:"NA"},{bg:"#FAFAFA",tc:"#D1D5DB",label:"— Empty"},{bg:"#F8FAFC",tc:"#CBD5E1",label:fmsL("?? FMS2 Locked")}].filter(l=>SHOW_OVERDUE||!/Overdue/.test(l.label)).map(l=>(<span key={l.label} style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:10,color:l.tc}}><span style={{width:12,height:12,borderRadius:2,background:l.bg,border:"1px solid "+C.border,display:"inline-block"}}/>{l.label}</span>))}
         </div>
       </div>
     </div>
@@ -4051,7 +4082,7 @@ function Reports({cases,fms1Steps:f1s,fms2Steps:f2s,reportsCfg:rcfg,onNavigate,e
           {(s5.pills||[]).filter(p=>p.visible!==false&&(SHOW_OVERDUE||p.id!=="overdue")).map(p=>(
             <div key={p.id} style={{background:"#fff",borderRadius:12,padding:"14px 20px",boxShadow:"0 2px 10px rgba(21,87,160,0.07)",borderLeft:"4px solid "+p.color,minWidth:140}}>
               <div style={{fontSize:28,fontWeight:900,color:p.color}}>{statVals[p.id]||0}</div>
-              <div style={{fontWeight:700,color:C.text,fontSize:12}}>{p.label}</div>
+              <div style={{fontWeight:700,color:C.text,fontSize:12}}>{fmsL(p.label)}</div>
             </div>
           ))}
         </div>
@@ -4082,7 +4113,7 @@ function Reports({cases,fms1Steps:f1s,fms2Steps:f2s,reportsCfg:rcfg,onNavigate,e
       {/* Sec4 — CA Team Cards */}
       {s4.visible!==false&&(
         <div style={{marginBottom:22}}>
-          {s4.title&&<div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:12}}>{s4.title}</div>}
+          {s4.title&&<div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:12}}>{fmsL(s4.title)}</div>}
           <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12}}>
             {caStats.map(ca=>{
               const isGrad=s4.cardStyle==="gradient"||!s4.cardStyle;
@@ -4097,8 +4128,8 @@ function Reports({cases,fms1Steps:f1s,fms2Steps:f2s,reportsCfg:rcfg,onNavigate,e
                     {s4.showProjectCount&&<div style={{fontSize:11,color:isGrad?"rgba(255,255,255,0.75)":"rgba("+rgbStr+",0.8)",marginTop:2}}>{ca.proj.length} project{ca.proj.length!==1?"s":""}</div>}
                   </div>
                   <div style={{padding:"12px 16px",display:"flex",gap:10,justifyContent:"space-between",alignItems:"center"}}>
-                    {s4.showFms1Avg&&<div style={{textAlign:"center"}}><div style={{fontSize:18,fontWeight:900,color:color}}>{ca.avgF1}%</div><div style={{fontSize:10,color:C.muted,fontWeight:600}}>FMS1</div></div>}
-                    {s4.showFms2Avg&&<div style={{textAlign:"center"}}><div style={{fontSize:18,fontWeight:900,color:color}}>{ca.avgF2}%</div><div style={{fontSize:10,color:C.muted,fontWeight:600}}>FMS2</div></div>}
+                    {s4.showFms1Avg&&<div style={{textAlign:"center"}}><div style={{fontSize:18,fontWeight:900,color:color}}>{ca.avgF1}%</div><div style={{fontSize:10,color:C.muted,fontWeight:600}}>{fmsL("FMS1")}</div></div>}
+                    {s4.showFms2Avg&&<div style={{textAlign:"center"}}><div style={{fontSize:18,fontWeight:900,color:color}}>{ca.avgF2}%</div><div style={{fontSize:10,color:C.muted,fontWeight:600}}>{fmsL("FMS2")}</div></div>}
                     {s4.showOverall&&<div style={{textAlign:"center"}}>
                       <svg width="52" height="52" viewBox="0 0 52 52"><circle cx="26" cy="26" r="20" fill="none" stroke="#EDF0F7" strokeWidth="5"/><circle cx="26" cy="26" r="20" fill="none" stroke={color} strokeWidth="5" strokeDasharray={2*Math.PI*20} strokeDashoffset={2*Math.PI*20*(1-ca.overall/100)} strokeLinecap="round" transform="rotate(-90 26 26)"/><text x="26" y="30" textAnchor="middle" fontSize="11" fontWeight="800" fill={color}>{ca.overall}%</text></svg>
                     </div>}
@@ -4163,7 +4194,7 @@ function Reports({cases,fms1Steps:f1s,fms2Steps:f2s,reportsCfg:rcfg,onNavigate,e
             <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
               {["all","fms1","fms2","completed"].map(f=>(
                 <button key={f} onClick={()=>setLocalFilter(f)} style={{padding:"4px 10px",borderRadius:6,border:"1.5px solid "+(activeFilter===f?C.primary:C.border),background:activeFilter===f?"#EFF6FF":"#fff",color:activeFilter===f?C.primary:C.muted,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",transition:"all 0.15s"}}>
-                  {f==="all"?"All":f==="fms1"?"FMS1 Active":f==="fms2"?"FMS2 Active":"Completed"}
+                  {f==="all"?"All":f==="fms1"?fmsL("FMS1 Active"):f==="fms2"?fmsL("FMS2 Active"):"Completed"}
                 </button>
               ))}
               {(()=>{const psCfgF=psCfg||getProjectStatusCfg();const psL=psCfgF.labels||DEFAULT_PROJECT_STATUS_CFG.labels;const psC=psCfgF.colors||DEFAULT_PROJECT_STATUS_CFG.colors;return[{v:"running",l:psL.running||"Running",c:psC.running||"#2196F3"},{v:"drop",l:psL.drop||"Drop",c:psC.drop||"#EF4444"},{v:"postSanction",l:psL.postSanction||"Post Sanction",c:psC.postSanction||"#7C3AED"},{v:"withdraw",l:psL.withdraw||"Withdraw",c:psC.withdraw||"#64748B"}].map(f=>{const cnt=cases.filter(c=>getProjStatus(psCfgF,c.id)===f.v).length;if(!cnt)return null;return(<button key={f.v} onClick={()=>setLocalFilter(f.v)} style={{padding:"4px 10px",borderRadius:6,border:"1.5px solid "+(activeFilter===f.v?f.c:f.c+"55"),background:activeFilter===f.v?f.c:f.c+"12",color:activeFilter===f.v?"#fff":f.c,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",display:"inline-flex",alignItems:"center",gap:4}}><span style={{width:5,height:5,borderRadius:"50%",background:activeFilter===f.v?"#fff":f.c,display:"inline-block"}}/>{f.l}({cnt})</button>);});})()}
@@ -4265,7 +4296,7 @@ function Reports({cases,fms1Steps:f1s,fms2Steps:f2s,reportsCfg:rcfg,onNavigate,e
       {s6.visible!==false&&(
         <div style={{marginBottom:22}}>
           <div style={{fontSize:22,fontWeight:900,color:C.text,marginBottom:4}}>{s6.title||"All Projects — Bank-wise Step Dashboard"}</div>
-          <div style={{fontSize:13,color:C.muted,marginBottom:20}}>{s6.subtitle||"CA-wise project tracking — per-bank FMS2 step completion"}</div>
+          <div style={{fontSize:13,color:C.muted,marginBottom:20}}>{fmsL(s6.subtitle||"CA-wise project tracking — per-bank FMS2 step completion")}</div>
           <AllProjectsDashboard cases={cases} onNavigate={onNavigate||(() =>{})} fms1Steps={fms1Steps} fms2Steps={fms2Steps} sec6cfg={s6} projectStatusCfg={psCfg||getProjectStatusCfg()}/>
         </div>
       )}
@@ -4398,7 +4429,7 @@ function UserInbox({messages,currentUser,onMarkRead,onMarkAllRead,onDeleteMsg,on
 
 
 // -- SETTINGS PANEL --------------------------------------------
-function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,onUpdateExtraFms,onBack}){
+function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,onUpdateExtraFms,onRenameFms,onBack}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const [activeTab,setActiveTab]=useState("fms1");
@@ -4409,6 +4440,8 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
   const [showNewFms,setShowNewFms]=useState(false);
   const [newFmsName,setNewFmsName]=useState("");
   const [newFmsColor,setNewFmsColor]=useState("#8B5CF6");
+  // FMS1/FMS2 rename — local draft, blur/Enter par save (har keystroke par Firestore write nahi)
+  const [nameDraft,setNameDraft]=useState({});
 
   // Compute dynamic step range label for any steps array
   const getStepRange=(stepsArr)=>{
@@ -4418,22 +4451,46 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
     return min===max?"Step "+min:"Steps "+min+"-"+max;
   };
 
+  // Origin lists — step ka asli ghar (kaam karne ka tarika isi se tay hota hai)
+  const ORIGINS={
+    fms1:{key:"fms1",arr:fms1Steps||[],upd:onUpdateFms1,mode:"Project-level"},
+    fms2:{key:"fms2",arr:fms2Steps||[],upd:onUpdateFms2,mode:"Bank-wise"},
+  };
+  // Is tab (group) me dikhne wali rows: tab ke apne steps + doosre FMS se move kiye gaye steps
+  const rowsFor=(tabKey,ownArr,ownUpd)=>{
+    const rows=[];
+    const pushOrigin=(o)=>{
+      const vis=o.arr.filter(s=>stepGroup(s,o.key)===tabKey);
+      vis.forEach((s,i)=>rows.push({step:s,origin:o.key,arr:o.arr,upd:o.upd,mode:o.mode,pos:i,cnt:vis.length,foreign:o.key!==tabKey}));
+    };
+    if(tabKey==="fms1"){pushOrigin(ORIGINS.fms1);pushOrigin(ORIGINS.fms2);}
+    else if(tabKey==="fms2"){pushOrigin(ORIGINS.fms2);pushOrigin(ORIGINS.fms1);}
+    else{
+      (ownArr||[]).forEach((s,i,a)=>rows.push({step:s,origin:"extra",arr:a,upd:ownUpd,mode:"",pos:i,cnt:a.length,foreign:false}));
+      pushOrigin(ORIGINS.fms1);pushOrigin(ORIGINS.fms2);
+    }
+    return rows;
+  };
+
   // Build tab list dynamically: FMS1, FMS2, + extra FMS groups
-  const allTabs=[
-    {key:"fms1",label:"FMS1",color:"#F59E0B",steps:fms1Steps,onUpd:onUpdateFms1},
-    {key:"fms2",label:"FMS2",color:"#2196F3",steps:fms2Steps,onUpd:onUpdateFms2},
+  const _tabBase=[
+    {key:"fms1",label:FN("fms1"),color:"#F59E0B",ownSteps:fms1Steps,onUpd:onUpdateFms1,isBuiltin:true},
+    {key:"fms2",label:FN("fms2"),color:"#2196F3",ownSteps:fms2Steps,onUpd:onUpdateFms2,isBuiltin:true},
     ...(extraFms||[]).map(fms=>({
       key:"extra_"+fms.id,
       label:fms.name,
       color:fms.color||"#8B5CF6",
-      steps:fms.steps||[],
+      ownSteps:fms.steps||[],
       isExtra:true,
       fmsId:fms.id,
       onUpd:(fn)=>onUpdateExtraFms&&onUpdateExtraFms(prev=>prev.map(f=>f.id===fms.id?{...f,steps:fn(f.steps||[])}:f)),
     })),
   ];
+  const allTabs=_tabBase.map(t=>{const rows=rowsFor(t.key,t.ownSteps,t.onUpd);return {...t,rows,steps:rows.map(r=>r.step)};});
+  const moveTargets=allTabs.map(t=>({key:t.key,label:t.label}));
 
   const activeTabObj=allTabs.find(t=>t.key===activeTab)||allTabs[0];
+  const rows=activeTabObj?.rows||[];
   const steps=activeTabObj?.steps||[];
   const onUpdate=activeTabObj?.onUpd||(()=>{});
   const accentColor=activeTabObj?.color||"#6366F1";
@@ -4441,19 +4498,30 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
   const accentBorder=accentColor+"55";
   const accentText=accentColor;
 
-  const toggleExpand=(id)=>setExpandedSteps(p=>({...p,[id]:!p[id]}));
+  const toggleExpand=(k)=>setExpandedSteps(p=>({...p,[k]:!p[k]}));
   const handleSave=()=>{setSaved(true);setTimeout(()=>setSaved(false),2000);};
 
-  // -- Step ID edit
-  const editStepId=(oldId,newIdStr)=>{
+  // -- Step ID edit (duplicate check step ki apni origin list me)
+  const editStepId=(row,newIdStr)=>{
+    const oldId=row.step.id;const ek=row.origin+":"+oldId;
     const newId=parseInt(newIdStr,10);
-    if(isNaN(newId)||newId<=0){setIdErrors(p=>({...p,[oldId]:"Positive number only"}));return;}
-    if(steps.some(s=>s.id!==oldId&&s.id===newId)){setIdErrors(p=>({...p,[oldId]:"No."+newId+" already used"}));return;}
-    setIdErrors(p=>({...p,[oldId]:""}));
-    onUpdate(prev=>prev.map(s=>{const u={...s};if(s.id===oldId)u.id=newId;if(s.nextLink===oldId)u.nextLink=newId;return u;}));
+    if(isNaN(newId)||newId<=0){setIdErrors(p=>({...p,[ek]:"Positive number only"}));return;}
+    if(row.arr.some(s=>s.id!==oldId&&s.id===newId)){setIdErrors(p=>({...p,[ek]:"No."+newId+" already used"}));return;}
+    setIdErrors(p=>({...p,[ek]:""}));
+    row.upd(prev=>prev.map(s=>{const u={...s};if(s.id===oldId)u.id=newId;if(s.nextLink===oldId)u.nextLink=newId;return u;}));
   };
-  const editStepName=(stepId,name)=>onUpdate(prev=>prev.map(s=>s.id===stepId?{...s,name}:s));
-  const editNextLink=(stepId,val)=>{const linkId=val===""?null:parseInt(val,10);onUpdate(prev=>prev.map(s=>s.id===stepId?{...s,nextLink:linkId}:s));};
+  const editStepName=(row,name)=>row.upd(prev=>prev.map(s=>s.id===row.step.id?{...s,name}:s));
+  const editNextLink=(row,val)=>{const linkId=val===""?null:parseInt(val,10);row.upd(prev=>prev.map(s=>s.id===row.step.id?{...s,nextLink:linkId}:s));};
+
+  // -- Step ko doosre FMS me MOVE karo — sirf "group" badalta hai, origin list/data/sheet-sync same
+  const moveToFms=(row,target)=>{
+    if(row.origin==="extra") return;
+    row.upd(prev=>prev.map(s=>{
+      if(s.id!==row.step.id) return s;
+      const {group,...rest}=s;
+      return target===row.origin?rest:{...rest,group:target};
+    }));
+  };
 
   const addStep=()=>{
     const id=nextId;setNextId(p=>p+1);
@@ -4464,21 +4532,35 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
       return arr;
     });
   };
-  const deleteStep=(stepId)=>onUpdate(prev=>prev.filter(s=>s.id!==stepId).map(s=>s.nextLink===stepId?{...s,nextLink:null}:s));
-  const moveStep=(stepId,dir)=>onUpdate(prev=>{
-    const idx=prev.findIndex(s=>s.id===stepId);
-    if(dir==="up"&&idx===0||dir==="down"&&idx===prev.length-1) return prev;
-    const arr=[...prev];const swap=dir==="up"?idx-1:idx+1;[arr[idx],arr[swap]]=[arr[swap],arr[idx]];return arr;
+  const deleteStep=(row)=>{const stepId=row.step.id;row.upd(prev=>prev.filter(s=>s.id!==stepId).map(s=>s.nextLink===stepId?{...s,nextLink:null}:s));};
+  // Up/Down — isi tab me dikh rahe same-origin steps ke beech swap (hidden/moved steps skip)
+  const moveStep=(row,dir)=>row.upd(prev=>{
+    const g=activeTabObj.key;
+    const visIdx=prev.map((s,i)=>({s,i})).filter(x=>row.origin==="extra"||stepGroup(x.s,row.origin)===g).map(x=>x.i);
+    const at=visIdx.findIndex(i=>prev[i].id===row.step.id);
+    const to=dir==="up"?at-1:at+1;
+    if(at<0||to<0||to>=visIdx.length) return prev;
+    const arr=[...prev];const a=visIdx[at],b=visIdx[to];[arr[a],arr[b]]=[arr[b],arr[a]];return arr;
   });
-  const addSubStep=(stepId)=>{const subId="sub_"+Date.now();onUpdate(prev=>prev.map(s=>s.id===stepId?{...s,subSteps:[...(s.subSteps||[]),{id:subId,name:"New Sub-step"}]}:s));};
-  const editSubStep=(stepId,subId,name)=>onUpdate(prev=>prev.map(s=>s.id===stepId?{...s,subSteps:(s.subSteps||[]).map(ss=>ss.id===subId?{...ss,name}:ss)}:s));
-  const deleteSubStep=(stepId,subId)=>onUpdate(prev=>prev.map(s=>s.id===stepId?{...s,subSteps:(s.subSteps||[]).filter(ss=>ss.id!==subId)}:s));
-  const moveSubStep=(stepId,subId,dir)=>onUpdate(prev=>prev.map(s=>{
-    if(s.id!==stepId) return s;
+  const addSubStep=(row)=>{const subId="sub_"+Date.now();row.upd(prev=>prev.map(s=>s.id===row.step.id?{...s,subSteps:[...(s.subSteps||[]),{id:subId,name:"New Sub-step"}]}:s));};
+  const editSubStep=(row,subId,name)=>row.upd(prev=>prev.map(s=>s.id===row.step.id?{...s,subSteps:(s.subSteps||[]).map(ss=>ss.id===subId?{...ss,name}:ss)}:s));
+  const deleteSubStep=(row,subId)=>row.upd(prev=>prev.map(s=>s.id===row.step.id?{...s,subSteps:(s.subSteps||[]).filter(ss=>ss.id!==subId)}:s));
+  const moveSubStep=(row,subId,dir)=>row.upd(prev=>prev.map(s=>{
+    if(s.id!==row.step.id) return s;
     const arr=[...(s.subSteps||[])];const idx=arr.findIndex(ss=>ss.id===subId);
     if(dir==="up"&&idx===0||dir==="down"&&idx===arr.length-1) return s;
     const swap=dir==="up"?idx-1:idx+1;[arr[idx],arr[swap]]=[arr[swap],arr[idx]];return {...s,subSteps:arr};
   }));
+
+  // FMS1/FMS2 naam save — poore portal me (project tabs, dashboards, reports...) reflect hota hai
+  const commitName=(key)=>{
+    const v=(nameDraft[key]??"").trim();
+    setNameDraft(p=>{const n={...p};delete n[key];return n;});
+    if(nameDraft[key]===undefined) return;
+    const finalName=v||(key==="fms1"?"FMS1":"FMS2");
+    if(finalName===FN(key)) return;
+    onRenameFms&&onRenameFms(key,finalName);
+  };
 
   // -- Create new extra FMS
   const createExtraFms=()=>{
@@ -4491,6 +4573,10 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
     setNewFmsName("");setShowNewFms(false);
   };
   const deleteExtraFms=(fmsId)=>{
+    const gk="extra_"+fmsId;
+    const ungroup=(prev)=>prev.some(s=>s.group===gk)?prev.map(s=>{if(s.group!==gk)return s;const {group,...rest}=s;return rest;}):prev;
+    if((fms1Steps||[]).some(s=>s.group===gk)) onUpdateFms1&&onUpdateFms1(ungroup);
+    if((fms2Steps||[]).some(s=>s.group===gk)) onUpdateFms2&&onUpdateFms2(ungroup);
     onUpdateExtraFms&&onUpdateExtraFms(prev=>prev.filter(f=>f.id!==fmsId));
     setActiveTab("fms1");
   };
@@ -4584,6 +4670,20 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
         </div>
       )}
 
+      {/* -- FMS1 / FMS2 naam edit (rename) -- */}
+      {activeTabObj?.isBuiltin&&(
+        <div style={{display:"flex",gap:10,marginBottom:14,padding:"10px 14px",background:accentLight,borderRadius:10,border:"1px solid "+accentBorder,alignItems:"center",flexWrap:"wrap"}}>
+          <span style={{fontSize:11,fontWeight:700,color:accentText,flexShrink:0}}>FMS Name</span>
+          <input style={{flex:1,minWidth:160,padding:"6px 10px",border:"1px solid "+accentBorder,borderRadius:7,fontSize:13,fontWeight:700,color:accentText,background:"#fff",outline:"none",fontFamily:"inherit"}}
+            value={nameDraft[activeTabObj.key]??activeTabObj.label}
+            onChange={e=>{const v=e.target.value;const k=activeTabObj.key;setNameDraft(p=>({...p,[k]:v}));}}
+            onBlur={()=>commitName(activeTabObj.key)}
+            onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}
+            placeholder={activeTabObj.key==="fms1"?"FMS1":"FMS2"}/>
+          <span style={{fontSize:11,color:C.muted,flexShrink:0}}>Naya naam project tabs, dashboards, reports — sab jagah dikhega. Sheet sync / data same rehta hai.</span>
+        </div>
+      )}
+
       {/* -- Extra FMS name/color edit -- */}
       {activeTabObj?.isExtra&&(
         <div style={{display:"flex",gap:10,marginBottom:14,padding:"10px 14px",background:accentLight,borderRadius:10,border:"1px solid "+accentBorder,alignItems:"center"}}>
@@ -4626,26 +4726,42 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
             </button>
           </div>
         )}
-        {steps.map((step,idx)=>{
-          const isExp=expandedSteps[step.id];
+        {rows.map((row)=>{
+          const step=row.step;
+          const rk=row.origin+":"+step.id;
+          const isExp=expandedSteps[rk];
           const subCount=(step.subSteps||[]).length;
-          const idErr=idErrors[step.id];
-          const otherSteps=steps.filter(s=>s.id!==step.id);
+          const idErr=idErrors[rk];
+          const otherSteps=row.arr.filter(s=>s.id!==step.id);
           return(
-            <div key={step.id} style={{background:"#fff",borderRadius:12,border:"1.5px solid "+(isExp?accentColor:idErr?"#FCA5A5":C.border),overflow:"hidden",transition:"border-color 0.2s"}}>
+            <div key={rk} style={{background:"#fff",borderRadius:12,border:"1.5px solid "+(isExp?accentColor:idErr?"#FCA5A5":C.border),overflow:"hidden",transition:"border-color 0.2s"}}>
               <div style={{display:"grid",gridTemplateColumns:isMob?"48px 1fr auto":"64px 1fr 180px 120px 110px",gap:8,padding:"10px 16px",alignItems:"center",background:isExp?accentLight:"#fff"}}>
                 {/* Step Number */}
                 <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:2}}>
                   <input type="number" style={{...numInp,borderColor:idErr?"#EF4444":accentBorder,background:idErr?"#FEF2F2":accentLight,color:idErr?"#B91C1C":accentText}}
-                    value={step.id} min={1} onChange={e=>editStepId(step.id,e.target.value)} title="Step Number"/>
+                    value={step.id} min={1} onChange={e=>editStepId(row,e.target.value)} title="Step Number"/>
                   {idErr&&<div style={{fontSize:9,color:"#B91C1C",textAlign:"center",lineHeight:1.2}}>{idErr}</div>}
                 </div>
                 {/* Step Name */}
-                <input style={nameInp} value={step.name} onChange={e=>editStepName(step.id,e.target.value)} placeholder="Step name..."/>
+                <div style={{flex:1,display:"flex",flexDirection:"column",gap:4,minWidth:0}}>
+                  <input style={nameInp} value={step.name} onChange={e=>editStepName(row,e.target.value)} placeholder="Step name..."/>
+                  {row.origin!=="extra"&&(
+                    <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+                      <span style={{fontSize:10,color:C.muted,fontWeight:600}}>Move to</span>
+                      <select value={activeTabObj.key} onChange={e=>moveToFms(row,e.target.value)}
+                        style={{fontSize:11,padding:"2px 6px",border:"1px solid "+C.border,borderRadius:6,background:"#fff",color:C.text,fontFamily:"inherit",outline:"none",cursor:"pointer"}}>
+                        {moveTargets.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}
+                      </select>
+                      <span title="Kaam karne ka tarika + sheet sync isi se chalta hai" style={{fontSize:9,fontWeight:700,padding:"2px 7px",borderRadius:10,background:row.origin==="fms2"?"#EFF6FF":"#FFF8E7",color:row.origin==="fms2"?"#1E40AF":"#92650A",border:"1px solid "+(row.origin==="fms2"?"#BFDBFE":"#FCD34D")}}>
+                        {row.mode}{row.foreign?" · from "+FN(row.origin):""} · sheet {row.origin==="fms2"?"FMS2":"FMS1"}
+                      </span>
+                    </div>
+                  )}
+                </div>
                 {/* Next Link */}
                 {!isMob&&<div style={{display:"flex",flexDirection:"column",gap:2}}>
                   <select style={{...sel,fontSize:12,padding:"6px 8px",borderColor:step.nextLink?accentColor:C.border,background:step.nextLink?accentLight:"#FAFBFF",color:step.nextLink?accentText:C.muted,fontWeight:step.nextLink?700:400}}
-                    value={step.nextLink??""} onChange={e=>editNextLink(step.id,e.target.value)}>
+                    value={step.nextLink??""} onChange={e=>editNextLink(row,e.target.value)}>
                     <option value="">— No link</option>
                     {otherSteps.map(s=><option key={s.id} value={s.id}>Step {s.id}: {s.name.slice(0,26)}{s.name.length>26?"...":""}</option>)}
                   </select>
@@ -4655,7 +4771,7 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
                 {!isMob && (
   <div style={{textAlign:"center"}}>
     <button
-      onClick={() => toggleExpand(step.id)}
+      onClick={() => toggleExpand(rk)}
       style={{
         ...btn(isExp ? "outline" : "ghost"),
         padding: "5px 10px",
@@ -4680,13 +4796,13 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
 )}
                 {/* Actions */}
                 <div style={{display:"flex",gap:3,justifyContent:"center"}}>
-                  {!isMob&&<button onClick={()=>moveStep(step.id,"up")} disabled={idx===0} style={{...btn("ghost"),padding:"5px 7px",opacity:idx===0?0.3:1}}>
+                  {!isMob&&<button onClick={()=>moveStep(row,"up")} disabled={row.pos===0} style={{...btn("ghost"),padding:"5px 7px",opacity:row.pos===0?0.3:1}}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="18 15 12 9 6 15"/></svg>
                   </button>}
-                  {!isMob&&<button onClick={()=>moveStep(step.id,"down")} disabled={idx===steps.length-1} style={{...btn("ghost"),padding:"5px 7px",opacity:idx===steps.length-1?0.3:1}}>
+                  {!isMob&&<button onClick={()=>moveStep(row,"down")} disabled={row.pos===row.cnt-1} style={{...btn("ghost"),padding:"5px 7px",opacity:row.pos===row.cnt-1?0.3:1}}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="6 9 12 15 18 9"/></svg>
                   </button>}
-                  <button onClick={()=>deleteStep(step.id)} style={{...btn("danger"),padding:"5px 8px"}}><Ic n="trash" s={12} c="#B91C1C"/></button>
+                  <button onClick={()=>deleteStep(row)} style={{...btn("danger"),padding:"5px 8px"}}><Ic n="trash" s={12} c="#B91C1C"/></button>
                 </div>
               </div>
               {/* Sub-steps */}
@@ -4697,13 +4813,13 @@ function SettingsPanel({fms1Steps,fms2Steps,extraFms,onUpdateFms1,onUpdateFms2,o
                   {(step.subSteps||[]).map((ss,si)=>(
                     <div key={ss.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:7}}>
                       <div style={{width:5,height:5,borderRadius:"50%",background:accentColor,flexShrink:0}}/>
-                      <input style={{flex:1,padding:"6px 10px",border:"1px solid "+C.border,borderRadius:6,fontSize:12,color:C.text,background:"#fff",outline:"none",fontFamily:"inherit"}} value={ss.name} onChange={e=>editSubStep(step.id,ss.id,e.target.value)} placeholder="Sub-step name..."/>
-                      <button onClick={()=>moveSubStep(step.id,ss.id,"up")} disabled={si===0} style={{...btn("ghost"),padding:"4px 5px",opacity:si===0?0.3:1}}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="18 15 12 9 6 15"/></svg></button>
-                      <button onClick={()=>moveSubStep(step.id,ss.id,"down")} disabled={si===(step.subSteps||[]).length-1} style={{...btn("ghost"),padding:"4px 5px",opacity:si===(step.subSteps||[]).length-1?0.3:1}}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>
-                      <button onClick={()=>deleteSubStep(step.id,ss.id)} style={{...btn("danger"),padding:"4px 7px"}}><Ic n="trash" s={11} c="#B91C1C"/></button>
+                      <input style={{flex:1,padding:"6px 10px",border:"1px solid "+C.border,borderRadius:6,fontSize:12,color:C.text,background:"#fff",outline:"none",fontFamily:"inherit"}} value={ss.name} onChange={e=>editSubStep(row,ss.id,e.target.value)} placeholder="Sub-step name..."/>
+                      <button onClick={()=>moveSubStep(row,ss.id,"up")} disabled={si===0} style={{...btn("ghost"),padding:"4px 5px",opacity:si===0?0.3:1}}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="18 15 12 9 6 15"/></svg></button>
+                      <button onClick={()=>moveSubStep(row,ss.id,"down")} disabled={si===(step.subSteps||[]).length-1} style={{...btn("ghost"),padding:"4px 5px",opacity:si===(step.subSteps||[]).length-1?0.3:1}}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>
+                      <button onClick={()=>deleteSubStep(row,ss.id)} style={{...btn("danger"),padding:"4px 7px"}}><Ic n="trash" s={11} c="#B91C1C"/></button>
                     </div>
                   ))}
-                  <button onClick={()=>addSubStep(step.id)} style={{...btn("outline"),fontSize:11,padding:"5px 12px",marginTop:4,color:accentColor,borderColor:accentColor}}>
+                  <button onClick={()=>addSubStep(row)} style={{...btn("outline"),fontSize:11,padding:"5px 12px",marginTop:4,color:accentColor,borderColor:accentColor}}>
                     <Ic n="plus" s={11} c={accentColor}/> Add Sub-step
                   </button>
                 </div>
@@ -4893,7 +5009,7 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:20}}>
         <div>
           <div style={{fontSize:24,fontWeight:900,color:C.text}}>{dash.name}</div>
-          <div style={{fontSize:13,color:C.muted,marginTop:2}}>{filteredCases.length}{filteredCases.length!==cases.length?" of "+cases.length:""} projects — {f1cols.length} FMS1 cols — {f2cols.length} FMS2 cols{projectFilter!=="all"?" — Filter: "+{fms1:"FMS1 Active",fms2:"FMS2 Active",completed:"Completed"}[projectFilter]:""}</div>
+          <div style={{fontSize:13,color:C.muted,marginTop:2}}>{filteredCases.length}{filteredCases.length!==cases.length?" of "+cases.length:""} projects — {f1cols.length}{fmsL(" FMS1 cols — ")}{f2cols.length}{fmsL(" FMS2 cols")}{projectFilter!=="all"?" — Filter: "+{fms1:fmsL("FMS1 Active"),fms2:fmsL("FMS2 Active"),completed:"Completed"}[projectFilter]:""}</div>
         </div>
         {isAdmin&&<button style={{...btn("outline"),fontSize:12,padding:"7px 14px",borderColor:C.accent,color:C.accent}} onClick={()=>onNavigate("dashbuilder")}>
           <Ic n="settings" s={13} c={C.accent}/> Edit Dashboards
@@ -4906,7 +5022,7 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
           {statPills.filter(p=>p.visible!==false&&(SHOW_OVERDUE||p.id!=="overdue")).map(p=>(
             <div key={p.id} style={{background:"#fff",borderRadius:10,padding:"12px 18px",boxShadow:"0 2px 8px rgba(21,87,160,0.07)",borderLeft:"4px solid "+p.color,minWidth:120,flex:"0 0 auto"}}>
               <div style={{fontSize:24,fontWeight:900,color:p.color}}>{statVals[p.id]??0}</div>
-              <div style={{fontWeight:700,color:C.text,fontSize:12,marginTop:2}}>{p.label}</div>
+              <div style={{fontWeight:700,color:C.text,fontSize:12,marginTop:2}}>{fmsL(p.label)}</div>
             </div>
           ))}
         </div>
@@ -4987,7 +5103,7 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
                     {cfg.caShowFms1!==false&&(
                       <div style={{flex:1,textAlign:"center",borderRight:"1px solid "+C.border}}>
                         <div style={{fontSize:20,fontWeight:900,color:ca.color,lineHeight:1}}>{ca.avgF1}%</div>
-                        <div style={{fontSize:10,color:C.muted,fontWeight:700,marginTop:3,textTransform:"uppercase",letterSpacing:"0.5px"}}>FMS1</div>
+                        <div style={{fontSize:10,color:C.muted,fontWeight:700,marginTop:3,textTransform:"uppercase",letterSpacing:"0.5px"}}>{fmsL("FMS1")}</div>
                         {/* Mini bar */}
                         <div style={{height:3,background:"#EDF0F7",borderRadius:2,margin:"5px 8px 0",overflow:"hidden"}}>
                           <div style={{height:"100%",width:ca.avgF1+"%",background:ca.color,borderRadius:2,transition:"width 0.5s"}}/>
@@ -4997,7 +5113,7 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
                     {cfg.caShowFms2!==false&&(
                       <div style={{flex:1,textAlign:"center",paddingLeft:cfg.caShowFms1!==false?0:0,borderRight:cfg.caShowOverall!==false?"1px solid "+C.border:"none"}}>
                         <div style={{fontSize:20,fontWeight:900,color:ca.color,lineHeight:1}}>{ca.avgF2}%</div>
-                        <div style={{fontSize:10,color:C.muted,fontWeight:700,marginTop:3,textTransform:"uppercase",letterSpacing:"0.5px"}}>FMS2</div>
+                        <div style={{fontSize:10,color:C.muted,fontWeight:700,marginTop:3,textTransform:"uppercase",letterSpacing:"0.5px"}}>{fmsL("FMS2")}</div>
                         <div style={{height:3,background:"#EDF0F7",borderRadius:2,margin:"5px 8px 0",overflow:"hidden"}}>
                           <div style={{height:"100%",width:ca.avgF2+"%",background:ca.color,borderRadius:2,transition:"width 0.5s"}}/>
                         </div>
@@ -5069,8 +5185,8 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
             <thead>
               <tr>
                 <th colSpan={detColCount} style={{...thS,background:"#0D2137",color:"rgba(255,255,255,0.7)",textAlign:"left",padding:"7px 10px"}}>Project Details</th>
-                {showF1&&<th colSpan={f1colCount} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff"}}>FMS1</th>}
-                {showF2&&<th colSpan={f2colCount} style={{...thS,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>FMS2 — Bank Wise</th>}
+                {showF1&&<th colSpan={f1colCount} style={{...thS,background:"linear-gradient(135deg,#B45309,#F59E0B)",color:"#fff"}}>{fmsL("FMS1")}</th>}
+                {showF2&&<th colSpan={f2colCount} style={{...thS,background:"linear-gradient(135deg,#1557A0,#2196F3)",color:"#fff"}}>{fmsL("FMS2 — Bank Wise")}</th>}
               </tr>
               <tr>
                 {detCols.includes("#")&&<th style={{...thS,minWidth:28}}>#</th>}
@@ -5079,9 +5195,9 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
                 {detCols.includes("teamLeader")&&<th style={{...thS,minWidth:90}}>CA Leader</th>}
                 {detCols.includes("bank")&&<th style={{...thS,minWidth:90,textAlign:"left",padding:"6px 8px",borderRight:"2px solid "+C.border}}>Bank</th>}
                 {showF1&&f1cols.map(s=><th key={s.id} style={{...thS,background:"#FFFBEB",color:"#92650A",minWidth:44}}>{hdrs[s.id]||("S"+s.id)}<div style={{fontSize:8,fontWeight:400,color:"#B45309",marginTop:1}}>{(s.name||"").split(" ").slice(0,2).join(" ").slice(0,10)}</div></th>)}
-                {showF1&&<th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:42}}>FMS1%</th>}
+                {showF1&&<th style={{...thS,background:"#FEF3C7",color:"#92650A",minWidth:42}}>{fmsL("FMS1%")}</th>}
                 {showF2&&f2cols.map(s=><th key={s.id} style={{...thS,background:"#EFF6FF",color:"#1E40AF",minWidth:40}}>{hdrs[s.id]||("S"+s.id)}<div style={{fontSize:8,fontWeight:400,color:"#3B82F6",marginTop:1}}>{(s.name||"").split(" ").slice(0,2).join(" ").slice(0,10)}</div></th>)}
-                {showF2&&<th style={{...thS,background:"#DBEAFE",color:"#1E40AF",minWidth:42}}>FMS2%</th>}
+                {showF2&&<th style={{...thS,background:"#DBEAFE",color:"#1E40AF",minWidth:42}}>{fmsL("FMS2%")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -5736,7 +5852,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
             {/* FMS1 toggle + column selection */}
             <div style={{background:"#fff",borderRadius:12,border:"1px solid "+C.border,padding:"16px 20px"}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                <div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px"}}>FMS1 Steps</div>
+                <div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px"}}>{fmsL("FMS1 Steps")}</div>
                 <label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer"}}>
                   <div style={{position:"relative",width:36,height:20,background:cfg.showFms1!==false?"#22C55E":"#D1D5DB",borderRadius:10,cursor:"pointer",transition:"background 0.2s"}} onClick={()=>updateSelCfg({showFms1:!cfg.showFms1})}>
                     <div style={{position:"absolute",top:2,left:cfg.showFms1!==false?18:2,width:16,height:16,borderRadius:"50%",background:"#fff",transition:"left 0.2s"}}/>
@@ -5746,7 +5862,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
               </div>
               {cfg.showFms1!==false&&(
                 <div style={{display:"flex",flexDirection:"column",gap:8}}>
-                  <div style={{fontSize:11,color:C.muted,marginBottom:4}}>Select which FMS1 steps to show as columns. Click header cell to rename.</div>
+                  <div style={{fontSize:11,color:C.muted,marginBottom:4}}>{fmsL("Select which FMS1 steps to show as columns. Click header cell to rename.")}</div>
                   {fms1Steps.map(s=>(
                     <div key={s.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",borderRadius:8,background:visF1.includes(s.id)?"#FFFBEB":"#F8FAFC",border:"1.5px solid "+(visF1.includes(s.id)?"#FCD34D":C.border),transition:"all 0.15s"}}>
                       <div onClick={()=>toggleF1(s.id)} style={{display:"flex",alignItems:"center",gap:8,flex:1,cursor:"pointer"}}>
@@ -5772,7 +5888,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
             {/* FMS2 toggle + column selection */}
             <div style={{background:"#fff",borderRadius:12,border:"1px solid "+C.border,padding:"16px 20px"}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                <div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px"}}>FMS2 Steps</div>
+                <div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px"}}>{fmsL("FMS2 Steps")}</div>
                 <label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer"}}>
                   <div style={{position:"relative",width:36,height:20,background:cfg.showFms2!==false?"#22C55E":"#D1D5DB",borderRadius:10,cursor:"pointer",transition:"background 0.2s"}} onClick={()=>updateSelCfg({showFms2:!cfg.showFms2})}>
                     <div style={{position:"absolute",top:2,left:cfg.showFms2!==false?18:2,width:16,height:16,borderRadius:"50%",background:"#fff",transition:"left 0.2s"}}/>
@@ -5782,7 +5898,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
               </div>
               {cfg.showFms2!==false&&(
                 <div style={{display:"flex",flexDirection:"column",gap:8}}>
-                  <div style={{fontSize:11,color:C.muted,marginBottom:4}}>Select which FMS2 steps to show. Type custom column header name.</div>
+                  <div style={{fontSize:11,color:C.muted,marginBottom:4}}>{fmsL("Select which FMS2 steps to show. Type custom column header name.")}</div>
                   {fms2Steps.map(s=>(
                     <div key={s.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",borderRadius:8,background:visF2.includes(s.id)?"#EFF6FF":"#F8FAFC",border:"1.5px solid "+(visF2.includes(s.id)?"#BFDBFE":C.border),transition:"all 0.15s"}}>
                       <div onClick={()=>toggleF2(s.id)} style={{display:"flex",alignItems:"center",gap:8,flex:1,cursor:"pointer"}}>
@@ -5883,7 +5999,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                     <div>
                       <label style={{...lbl,marginBottom:6}}>Show Metrics</label>
                       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-                        {[{k:"caShowFms1",l:"FMS1%"},{k:"caShowFms2",l:"FMS2%"},{k:"caShowOverall",l:"Overall Ring"},{k:"caShowCount",l:"Project Count"},{k:"showCaPillBar",l:"Summary Bar"}].map(m=>(
+                        {[{k:"caShowFms1",l:fmsL("FMS1%")},{k:"caShowFms2",l:fmsL("FMS2%")},{k:"caShowOverall",l:"Overall Ring"},{k:"caShowCount",l:"Project Count"},{k:"showCaPillBar",l:"Summary Bar"}].map(m=>(
                           <button key={m.k} onClick={()=>updateSelCfg({[m.k]:cfg[m.k]===false})}
                             style={{padding:"4px 10px",borderRadius:6,border:"1.5px solid "+(cfg[m.k]!==false?"#F59E0B":C.border),background:cfg[m.k]!==false?"#FFF8E7":"#fff",color:cfg[m.k]!==false?"#92650A":C.muted,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",transition:"all 0.15s"}}>
                             {cfg[m.k]!==false?"✓ "+m.l:m.l}
@@ -5972,9 +6088,9 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
               <div style={{display:"flex",flexDirection:"column",gap:8}}>
                 {[
                   {val:"all",label:"All Projects",desc:"Show all registered projects",icon:"folder",color:"#1557A0"},
-                  {val:"fms1",label:"FMS1 Active",desc:"Only projects in document collection stage",icon:"edit",color:"#F59E0B"},
-                  {val:"fms2",label:"FMS2 Active",desc:"Only projects submitted to bank",icon:"bank",color:"#2196F3"},
-                  {val:"completed",label:"Completed Only ✓",desc:"FMS1 100% done — OR — Any bank's FMS2 100% complete — OR — Full project disbursed",icon:"check",color:"#16A34A"},
+                  {val:"fms1",label:fmsL("FMS1 Active"),desc:"Only projects in document collection stage",icon:"edit",color:"#F59E0B"},
+                  {val:"fms2",label:fmsL("FMS2 Active"),desc:"Only projects submitted to bank",icon:"bank",color:"#2196F3"},
+                  {val:"completed",label:"Completed Only ✓",desc:fmsL("FMS1 100% done — OR — Any bank's FMS2 100% complete — OR — Full project disbursed"),icon:"check",color:"#16A34A"},
                 ].map(opt=>{
                   const active=(cfg.projectFilter||"all")===opt.val;
                   return(
@@ -6172,10 +6288,10 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
             <div style={{fontSize:12,color:C.muted,marginBottom:14}}>Choose which sections appear on the Dashboard page — toggle</div>
             <div style={{display:"flex",flexDirection:"column",gap:8}}>
               {[
-                {key:"showStatPills",label:"Stat Pills",sub:"Total Projects, FMS1 Active, FMS2 Active, Completed, Total Loan",icon:"chart",color:"#1557A0"},
+                {key:"showStatPills",label:"Stat Pills",sub:fmsL("Total Projects, FMS1 Active, FMS2 Active, Completed, Total Loan"),icon:"chart",color:"#1557A0"},
                 {key:"showPill_total",label:"↳  Total Projects",sub:"All registered projects count",icon:"folder",color:"#1557A0"},
-                {key:"showPill_fms1",label:"↳  FMS1 Active",sub:"Document collection stage projects",icon:"edit",color:"#F59E0B"},
-                {key:"showPill_fms2",label:"↳  FMS2 Active",sub:"Bank processing stage projects",icon:"bank",color:"#2196F3"},
+                {key:"showPill_fms1",label:fmsL("↳  FMS1 Active"),sub:"Document collection stage projects",icon:"edit",color:"#F59E0B"},
+                {key:"showPill_fms2",label:fmsL("↳  FMS2 Active"),sub:"Bank processing stage projects",icon:"bank",color:"#2196F3"},
                 ...(SHOW_OVERDUE?[{key:"showPill_overdue",label:"↳  Overdue Steps",sub:"Steps past their planned date",icon:"alert",color:"#EF4444"}]:[]),
                 {key:"showPill_completed",label:"↳  Completed",sub:"Fully disbursed loans",icon:"check",color:"#16A34A"},
                 {key:"showPill_loan",label:"↳  Total Loan",sub:"Total loan amount across all cases",icon:"chart",color:"#7C3AED"},
@@ -6189,7 +6305,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                 {key:"showMonthlyChart",label:"Monthly New Projects",sub:"Bar chart — month-wise new project count",icon:"chart",color:"#2196F3"},
                 {key:"showLoanChart",label:"Loan Amount Summary",sub:"Category-wise loan breakdown (desktop only)",icon:"bank",color:"#10B981"},
                 {key:"showUpcomingDeadlines",label:"Upcoming Deadlines",sub:SHOW_OVERDUE?"Next 14 days — overdue & upcoming step dates":"Next 14 days — upcoming step dates",icon:"clock",color:"#EF4444"},
-                {key:"showRecentProjects",label:"Recent Projects",sub:"Last 6 projects table with FMS1/FMS2 progress",icon:"timeline",color:"#6366F1"},
+                {key:"showRecentProjects",label:"Recent Projects",sub:fmsL("Last 6 projects table with FMS1/FMS2 progress"),icon:"timeline",color:"#6366F1"},
               ].map(sec=>{
                 const ds=rc.dashSections||{};
                 const isOn=ds[sec.key]!==false;
@@ -6263,7 +6379,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                 <div style={{marginBottom:12}}>
                   <label style={lbl}>Show Metrics</label>
                   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-                    {[{k:"showFms1Avg",l:"FMS1 Avg"},{k:"showFms2Avg",l:"FMS2 Avg"},{k:"showOverall",l:"Overall Ring"},{k:"showProjectCount",l:"Project Count"}].map(m=>(
+                    {[{k:"showFms1Avg",l:fmsL("FMS1 Avg")},{k:"showFms2Avg",l:fmsL("FMS2 Avg")},{k:"showOverall",l:"Overall Ring"},{k:"showProjectCount",l:"Project Count"}].map(m=>(
                       <ColToggle key={m.k} label={m.l} checked={rc.sec4?.[m.k]!==false} onChange={v=>updateRc("sec4."+m.k,v)}/>
                     ))}
                   </div>
@@ -6294,12 +6410,12 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
               <div>
                 <div style={{marginBottom:12,display:"grid",gridTemplateColumns:isMob?"1fr":"1fr 1fr",gap:10}}>
                   <div><label style={lbl}>Section Title</label><input style={inp} value={rc.sec1?.title||""} onChange={e=>updateRc("sec1.title",e.target.value)} placeholder="All Projects — Progress Summary"/></div>
-                  <div><label style={lbl}>Default Filter</label><select style={sel} value={rc.sec1?.filter||"all"} onChange={e=>updateRc("sec1.filter",e.target.value)}><option value="all">All Projects</option><option value="fms1">FMS1 Active</option><option value="fms2">FMS2 Active</option><option value="completed">Completed</option></select></div>
+                  <div><label style={lbl}>Default Filter</label><select style={sel} value={rc.sec1?.filter||"all"} onChange={e=>updateRc("sec1.filter",e.target.value)}><option value="all">All Projects</option><option value="fms1">{fmsL("FMS1 Active")}</option><option value="fms2">{fmsL("FMS2 Active")}</option><option value="completed">Completed</option></select></div>
                 </div>
                 <div>
                   <label style={lbl}>Visible Columns + Column Labels</label>
                   <div style={{display:"flex",flexDirection:"column",gap:6}}>
-                    {[{k:"projectId",l:"Project ID"},{k:"clientName",l:"Client Name"},{k:"proposalType",l:"Proposal Type"},{k:"teamLeader",l:"Team Leader"},{k:"banks",l:"Banks"},{k:"fms1pct",l:"FMS1 %"},{k:"fms2pct",l:"FMS2 %"},{k:"overdue",l:"Overdue"},{k:"stage",l:"Stage"}].filter(col=>SHOW_OVERDUE||col.k!=="overdue").map(col=>(
+                    {[{k:"projectId",l:"Project ID"},{k:"clientName",l:"Client Name"},{k:"proposalType",l:"Proposal Type"},{k:"teamLeader",l:"Team Leader"},{k:"banks",l:"Banks"},{k:"fms1pct",l:fmsL("FMS1 %")},{k:"fms2pct",l:fmsL("FMS2 %")},{k:"overdue",l:"Overdue"},{k:"stage",l:"Stage"}].filter(col=>SHOW_OVERDUE||col.k!=="overdue").map(col=>(
                       <div key={col.k} style={{display:"flex",alignItems:"center",gap:10,padding:"6px 10px",borderRadius:7,background:(rc.sec1?.showCols||{})[col.k]===false?"#F8FAFC":"#FFFBEB",border:"1px solid "+((rc.sec1?.showCols||{})[col.k]===false?C.border:"#FCD34D")}}>
                         <div style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",flexShrink:0}} onClick={()=>updateRcDeep(prev=>({...prev,sec1:{...prev.sec1,showCols:{...(prev.sec1?.showCols||{}),[col.k]:(prev.sec1?.showCols||{})[col.k]===false}}}))}>
                           <div style={{width:15,height:15,borderRadius:3,border:"2px solid "+((rc.sec1?.showCols||{})[col.k]===false?C.border:"#F59E0B"),background:(rc.sec1?.showCols||{})[col.k]===false?"#fff":"#F59E0B",display:"flex",alignItems:"center",justifyContent:"center"}}>{(rc.sec1?.showCols||{})[col.k]!==false&&<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}</div>
@@ -6320,10 +6436,10 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
           <div style={{display:"grid",gridTemplateColumns:isMob?"1fr":"1fr 1fr",gap:14}}>
             {/* -- SEC2: FMS1 Step Bars -- */}
             <div style={{background:"#fff",borderRadius:12,border:"1px solid "+C.border,padding:"18px 22px"}}>
-              <SecToggle label="FMS1 Step Bars" visible={rc.sec2?.visible!==false} onChange={v=>updateRc("sec2.visible",v)}/>
+              <SecToggle label={fmsL("FMS1 Step Bars")} visible={rc.sec2?.visible!==false} onChange={v=>updateRc("sec2.visible",v)}/>
               {rc.sec2?.visible!==false&&(
                 <div style={{display:"flex",flexDirection:"column",gap:10}}>
-                  <div><label style={lbl}>Section Title</label><input style={inp} value={rc.sec2?.title||""} onChange={e=>updateRc("sec2.title",e.target.value)} placeholder="FMS1 Step-wise Completion"/></div>
+                  <div><label style={lbl}>Section Title</label><input style={inp} value={rc.sec2?.title||""} onChange={e=>updateRc("sec2.title",e.target.value)} placeholder={fmsL("FMS1 Step-wise Completion")}/></div>
                   <div><label style={lbl}>Bar Color</label><div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:4}}>{["#F59E0B","#2196F3","#10B981","#EF4444","#8B5CF6","#EC4899","#F97316","#1557A0"].map(c=>(<div key={c} onClick={()=>updateRc("sec2.color",c)} style={{width:22,height:22,borderRadius:"50%",background:c,cursor:"pointer",border:(rc.sec2?.color||"#F59E0B")===c?"3px solid "+C.text:"2px solid transparent",boxSizing:"border-box"}}/>))}</div></div>
                   <ColToggle label="Show Step IDs" checked={rc.sec2?.showStepIds!==false} onChange={v=>updateRc("sec2.showStepIds",v)}/>
                   {/* Step select + editable names */}
@@ -6371,10 +6487,10 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
 
             {/* -- SEC3: FMS2 Step Bars -- */}
             <div style={{background:"#fff",borderRadius:12,border:"1px solid "+C.border,padding:"18px 22px"}}>
-              <SecToggle label="FMS2 Step Bars" visible={rc.sec3?.visible!==false} onChange={v=>updateRc("sec3.visible",v)}/>
+              <SecToggle label={fmsL("FMS2 Step Bars")} visible={rc.sec3?.visible!==false} onChange={v=>updateRc("sec3.visible",v)}/>
               {rc.sec3?.visible!==false&&(
                 <div style={{display:"flex",flexDirection:"column",gap:10}}>
-                  <div><label style={lbl}>Section Title</label><input style={inp} value={rc.sec3?.title||""} onChange={e=>updateRc("sec3.title",e.target.value)} placeholder="FMS2 Bank-wise Completion"/></div>
+                  <div><label style={lbl}>Section Title</label><input style={inp} value={rc.sec3?.title||""} onChange={e=>updateRc("sec3.title",e.target.value)} placeholder={fmsL("FMS2 Bank-wise Completion")}/></div>
                   <div><label style={lbl}>Bar Color</label><div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:4}}>{["#2196F3","#F59E0B","#10B981","#EF4444","#8B5CF6","#EC4899","#F97316","#1557A0"].map(c=>(<div key={c} onClick={()=>updateRc("sec3.color",c)} style={{width:22,height:22,borderRadius:"50%",background:c,cursor:"pointer",border:(rc.sec3?.color||"#2196F3")===c?"3px solid "+C.text:"2px solid transparent",boxSizing:"border-box"}}/>))}</div></div>
                   <ColToggle label="Show Step IDs" checked={rc.sec3?.showStepIds!==false} onChange={v=>updateRc("sec3.showStepIds",v)}/>
                   {/* Step select + editable names */}
@@ -6436,7 +6552,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                   <div style={{display:"flex",flexDirection:"column",gap:6}}>
                     {[
                       {key:"showHdr_total",label:"Total Projects",color:"#1557A0",sub:"All registered projects"},
-                      {key:"showHdr_fms2",label:"FMS2 Active",color:"#2196F3",sub:"Projects submitted to bank"},
+                      {key:"showHdr_fms2",label:fmsL("FMS2 Active"),color:"#2196F3",sub:"Projects submitted to bank"},
                       ...(SHOW_OVERDUE?[{key:"showHdr_overdue",label:"Overdue Steps",color:"#EF4444",sub:"Steps past planned date"}]:[]),
                     ].map(item=>{
                       const isOn=(rc.sec6?.headerStats||{})[item.key]!==false;
@@ -6519,21 +6635,21 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                       <input style={{...inp,fontSize:12}} value={(rc.sec6?.tableHeaders||{}).projectDetails||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{DEFAULT_HDRS:1}),projectDetails:e.target.value}}}))} placeholder="Project Details"/>
                     </div>
                     <div>
-                      <label style={{...lbl,fontSize:10}}>FMS1 Group Header</label>
-                      <input style={{...inp,fontSize:12,borderColor:"#FCD34D"}} value={(rc.sec6?.tableHeaders||{}).fms1Header||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms1Header:e.target.value}}}))} placeholder="FMS1 — Document Collection"/>
+                      <label style={{...lbl,fontSize:10}}>{fmsL("FMS1 Group Header")}</label>
+                      <input style={{...inp,fontSize:12,borderColor:"#FCD34D"}} value={(rc.sec6?.tableHeaders||{}).fms1Header||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms1Header:e.target.value}}}))} placeholder={fmsL("FMS1 — Document Collection")}/>
                     </div>
                     <div>
-                      <label style={{...lbl,fontSize:10}}>FMS2 Group Header</label>
-                      <input style={{...inp,fontSize:12,borderColor:"#BFDBFE"}} value={(rc.sec6?.tableHeaders||{}).fms2Header||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms2Header:e.target.value}}}))} placeholder="FMS2 — Bank Processing"/>
+                      <label style={{...lbl,fontSize:10}}>{fmsL("FMS2 Group Header")}</label>
+                      <input style={{...inp,fontSize:12,borderColor:"#BFDBFE"}} value={(rc.sec6?.tableHeaders||{}).fms2Header||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms2Header:e.target.value}}}))} placeholder={fmsL("FMS2 — Bank Processing")}/>
                     </div>
                     <div style={{display:"grid",gridTemplateColumns:isMob?"1fr":"1fr 1fr",gap:8}}>
                       <div>
-                        <label style={{...lbl,fontSize:10}}>FMS1% Label</label>
-                        <input style={{...inp,fontSize:12,borderColor:"#FCD34D"}} value={(rc.sec6?.tableHeaders||{}).fms1Pct||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms1Pct:e.target.value}}}))} placeholder="FMS1%"/>
+                        <label style={{...lbl,fontSize:10}}>{fmsL("FMS1% Label")}</label>
+                        <input style={{...inp,fontSize:12,borderColor:"#FCD34D"}} value={(rc.sec6?.tableHeaders||{}).fms1Pct||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms1Pct:e.target.value}}}))} placeholder={fmsL("FMS1%")}/>
                       </div>
                       <div>
-                        <label style={{...lbl,fontSize:10}}>FMS2% Label</label>
-                        <input style={{...inp,fontSize:12,borderColor:"#BFDBFE"}} value={(rc.sec6?.tableHeaders||{}).fms2Pct||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms2Pct:e.target.value}}}))} placeholder="FMS2%"/>
+                        <label style={{...lbl,fontSize:10}}>{fmsL("FMS2% Label")}</label>
+                        <input style={{...inp,fontSize:12,borderColor:"#BFDBFE"}} value={(rc.sec6?.tableHeaders||{}).fms2Pct||""} onChange={e=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,tableHeaders:{...(prev.sec6?.tableHeaders||{}),fms2Pct:e.target.value}}}))} placeholder={fmsL("FMS2%")}/>
                       </div>
                     </div>
                   </div>
@@ -6542,7 +6658,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                 {/* -- FMS1 Steps + Cell Mode -- */}
                 <div style={{background:"#FFFBEB",borderRadius:10,padding:"14px 16px",border:"1.5px solid #FCD34D"}}>
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-                    <label style={{...lbl,marginBottom:0,color:"#92650A",fontSize:12}}>FMS1 — Steps to Show + Column Names</label>
+                    <label style={{...lbl,marginBottom:0,color:"#92650A",fontSize:12}}>{fmsL("FMS1 — Steps to Show + Column Names")}</label>
                     <div style={{display:"flex",gap:6}}>
                       <button onClick={()=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,visibleFms1Steps:fms1Steps.map(s=>s.id)}}))} style={{fontSize:10,padding:"2px 8px",borderRadius:5,border:"1px solid #FCD34D",background:"#fff",cursor:"pointer",fontFamily:"inherit",color:"#92650A"}}>All</button>
                       <button onClick={()=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,visibleFms1Steps:[]}}))} style={{fontSize:10,padding:"2px 8px",borderRadius:5,border:"1px solid "+C.border,background:"#F8FAFC",cursor:"pointer",fontFamily:"inherit",color:C.muted}}>None</button>
@@ -6550,7 +6666,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                   </div>
                   {/* FMS1 Cell Done Mode */}
                   <div style={{marginBottom:10}}>
-                    <label style={{...lbl,fontSize:10,marginBottom:6}}>Completed Cell Display (FMS1)</label>
+                    <label style={{...lbl,fontSize:10,marginBottom:6}}>{fmsL("Completed Cell Display (FMS1)")}</label>
                     <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                       {[{val:"checkmark",l:"✓ Checkmark"},{val:"date",l:"📅 Date"},{val:"done_check",l:"Done✓"}].map(opt=>{
                         const active=(rc.sec6?.fms1CellDoneMode||"checkmark")===opt.val;
@@ -6589,7 +6705,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                 {/* -- FMS2 Steps + Cell Mode -- */}
                 <div style={{background:"#EFF6FF",borderRadius:10,padding:"14px 16px",border:"1.5px solid #BFDBFE"}}>
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-                    <label style={{...lbl,marginBottom:0,color:"#1E40AF",fontSize:12}}>FMS2 — Steps to Show + Column Names</label>
+                    <label style={{...lbl,marginBottom:0,color:"#1E40AF",fontSize:12}}>{fmsL("FMS2 — Steps to Show + Column Names")}</label>
                     <div style={{display:"flex",gap:6}}>
                       <button onClick={()=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,visibleFms2Steps:fms2Steps.map(s=>s.id)}}))} style={{fontSize:10,padding:"2px 8px",borderRadius:5,border:"1px solid #BFDBFE",background:"#fff",cursor:"pointer",fontFamily:"inherit",color:"#1E40AF"}}>All</button>
                       <button onClick={()=>updateRcDeep(prev=>({...prev,sec6:{...prev.sec6,visibleFms2Steps:[]}}))} style={{fontSize:10,padding:"2px 8px",borderRadius:5,border:"1px solid "+C.border,background:"#F8FAFC",cursor:"pointer",fontFamily:"inherit",color:C.muted}}>None</button>
@@ -6597,7 +6713,7 @@ function DashboardBuilder({dashboards,onUpdate,fms1Steps,fms2Steps,extraFms,repo
                   </div>
                   {/* FMS2 Cell Done Mode */}
                   <div style={{marginBottom:10}}>
-                    <label style={{...lbl,fontSize:10,marginBottom:6}}>Completed Cell Display (FMS2)</label>
+                    <label style={{...lbl,fontSize:10,marginBottom:6}}>{fmsL("Completed Cell Display (FMS2)")}</label>
                     <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                       {[{val:"checkmark",l:"✓ Checkmark"},{val:"date",l:"📅 Date"},{val:"done_check",l:"Done✓"}].map(opt=>{
                         const active=(rc.sec6?.fms2CellDoneMode||"checkmark")===opt.val;
@@ -6908,8 +7024,8 @@ function BackupRestorePanel({cases,users,fms1Steps,fms2Steps,extraFms,dashboards
               {[
                 {l:"Projects",v:stats.cases?.length||0,c:"#1557A0"},
                 {l:"Users",v:stats.users?.length||0,c:"#6366F1"},
-                {l:"FMS1 Steps",v:stats.fms1Steps?.length||0,c:"#F59E0B"},
-                {l:"FMS2 Steps",v:stats.fms2Steps?.length||0,c:"#2196F3"},
+                {l:fmsL("FMS1 Steps"),v:stats.fms1Steps?.length||0,c:"#F59E0B"},
+                {l:fmsL("FMS2 Steps"),v:stats.fms2Steps?.length||0,c:"#2196F3"},
                 {l:"Extra FMS",v:stats.extraFms?.length||0,c:"#10B981"},
                 {l:"Dashboards",v:stats.dashboards?.length||0,c:"#EC4899"},
               ].map(item=>(
@@ -6953,8 +7069,8 @@ function BackupRestorePanel({cases,users,fms1Steps,fms2Steps,extraFms,dashboards
             {[
               {l:"Projects",v:cases?.length||0},
               {l:"Users",v:users?.length||0},
-              {l:"FMS1 Steps",v:fms1Steps?.length||0},
-              {l:"FMS2 Steps",v:fms2Steps?.length||0},
+              {l:fmsL("FMS1 Steps"),v:fms1Steps?.length||0},
+              {l:fmsL("FMS2 Steps"),v:fms2Steps?.length||0},
             ].map(item=>(
               <div key={item.l} style={{display:"flex",justifyContent:"space-between",fontSize:12,color:"#374151",padding:"3px 0",borderBottom:"1px solid #F1F5F9"}}>
                 <span>{item.l}</span><strong style={{color:"#1557A0"}}>{item.v} records</strong>
@@ -7191,8 +7307,8 @@ function AdminPanel({onBack,cases,fms1Steps:f1s,fms2Steps:f2s,extraFms,messages,
 
   // Build all steps from all FMS for dropdown
   const allFmsGroups=[
-    {id:"fms1",label:"FMS1",steps:fms1Steps},
-    {id:"fms2",label:"FMS2",steps:fms2Steps},
+    {id:"fms1",label:fmsL("FMS1"),steps:fms1Steps},
+    {id:"fms2",label:fmsL("FMS2"),steps:fms2Steps},
     ...(extraFms||[]).map(f=>({id:"extra_"+f.id,label:f.name,steps:f.steps||[]})),
   ];
   const selFmsGroup=allFmsGroups.find(g=>g.id===msgFms)||allFmsGroups[0];
@@ -8850,8 +8966,8 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
       <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <button style={chip(stageF==="")} onClick={()=>setStageF("")}>All ({tasks.length})</button>
-          <button style={chip(stageF==="FMS1")} onClick={()=>setStageF("FMS1")}>FMS1 ({cnt1})</button>
-          <button style={chip(stageF==="FMS2")} onClick={()=>setStageF("FMS2")}>FMS2 ({cnt2})</button>
+          <button style={chip(stageF==="FMS1")} onClick={()=>setStageF("FMS1")}>{fmsL("FMS1 (")}{cnt1})</button>
+          <button style={chip(stageF==="FMS2")} onClick={()=>setStageF("FMS2")}>{fmsL("FMS2 (")}{cnt2})</button>
         </div>
         <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",width:isMob?"100%":"auto"}}>
           <div style={{position:"relative",flex:isMob?1:"none"}}>
@@ -8894,7 +9010,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                   <div style={{minWidth:0}}>
                     <div style={{fontSize:13,fontWeight:700,color:C.text}}>{t.step.name}</div>
                     <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",marginTop:4}}>
-                      <span style={{fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:6,background:stColor+"18",color:stColor}}>{t.stage}</span>
+                      <span style={{fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:6,background:stColor+"18",color:stColor}}>{groupName(stepGroup(t.step,t.stage==="FMS1"?"fms1":"fms2"))}</span>
                       {t.bankLabel&&<span style={{fontSize:11,color:C.text,display:"inline-flex",alignItems:"center",gap:4}}><Ic n="bank" s={11} c={C.muted}/>{t.bankLabel}</span>}
                       <Badge status={t.d.status||"Pending"}/>
                       {t.d.planned&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="clock" s={11} c={C.muted}/>Planned {t.d.planned}</span>}
@@ -8995,6 +9111,8 @@ export default function App(){
   projectStatusCfg: firestoreProjectStatusCfg,
   saveProjectStatusCfg: firestoreSaveProjectStatusCfg,
   webhookCfg: firestoreWebhookCfg, // ← NAYA
+  fmsNames: firestoreFmsNames,       // ← NAYA: FMS1/FMS2 display names
+  saveFmsNames: firestoreSaveFmsNames,
 } = useFirestore();
   // Linked projects: admin ne User Management me jo projects link kiye — live user record se (bina re-login)
   const _liveUser=(currentUser&&(firestoreUsers||[]).find(u=>u.id===currentUser.id))||currentUser;
@@ -9131,6 +9249,12 @@ const updateFms2Steps = (fn) => {
     return next;
   });
 };
+  // FMS1/FMS2 display names + group-wise step ranges — render se pehle module store me set
+  // (har child component FN()/fmsL() se latest naam padhta hai)
+  setFmsNames(firestoreFmsNames);
+  setValidExtraKeys(extraFms);
+  setFmsRanges({fms1:groupRange("fms1",fms1Steps,fms2Steps),fms2:groupRange("fms2",fms1Steps,fms2Steps)});
+  const renameFms=(key,name)=>{ if(firestoreSaveFmsNames) return firestoreSaveFmsNames({[key]:name}); };
   const updateMessages=(fn)=>{setMessagesState(prev=>{const next=fn(prev);setMessages(()=>next);return next;});};
   const sendMessage = async (msg) => {
   await firestoreSendMsg(msg);
@@ -9439,7 +9563,7 @@ const updateProjectStatusCfg = (newCfg) => {
     {page==="inbox"&&<UserInbox messages={firestoreMessages||[]} currentUser={currentUser} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} onBack={()=>nav("dashboard")} cases={cases} onNavigate={nav}/>}
     {page.startsWith("dash_")&&(()=>{const dashId=page.replace("dash_","");const dash=dashboards.find(d=>d.id===dashId);return dash?<CustomDashView dash={dash} cases={cases} onNavigate={nav} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} isAdmin={isAdmin}/>:null;})()}
     {page==="admin"&&isAdmin&&<AdminPanel onBack={()=>nav("dashboard")} cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} messages={firestoreMessages} onSendMessage={sendMessage} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} currentUser={currentUser} firestoreUsers={firestoreUsers} onAddUser={G(firestoreAddUser,"User add karne",true)} onUpdateUser={G(firestoreUpdateUser,"User edit karne",true)} onDeleteUser={G(firestoreDeleteUser,"User delete karne",true)} dashboards={dashboards} reportsCfg={reportsCfg} onRestoreBackup={G(handleRestoreBackup,"Backup restore karne",true)} onUpdateProjectStatus={G(updateProjectStatusCfg,"Project status change karne")}/>}
-    {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onBack={()=>nav("dashboard")}/>}
+    {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onBack={()=>nav("dashboard")}/>}
     {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
     {pwdModalEl}
   </MobileShell>
@@ -9789,7 +9913,7 @@ const unread=myMsgs.filter(m=>!m.read).length;
 />}
         {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
         {page==="dashbuilder"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16}}>Admin Only</div></div>)}
-        {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onBack={()=>nav("dashboard")}/>}
+        {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onBack={()=>nav("dashboard")}/>}
         {page==="settings"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>Settings is restricted to administrators.</div></div>)}
         {page==="admin"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>This page is restricted to administrators.</div></div>)}
       </main>

@@ -109,6 +109,7 @@ let _state = {
   fms1Steps: DEFAULT_FMS1, fms2Steps: DEFAULT_FMS2,
   extraFms: [], displayPrefs: {}, messages: [], dashboards: [], activityLog: [],
   reportsCfg: DEFAULT_REPORTS_CFG, projectStatusCfg: {},
+  fmsNames: {}, // ← NAYA: FMS1/FMS2 display names (Step Settings se rename)
   sheetSyncCfg: null, webhookCfg: { url: "" },
   loading: true, error: null,
 };
@@ -211,6 +212,8 @@ function _start() {
       _set(p);
     }
   }, (err) => setError(err.message));
+  // FMS display names — real-time (sirf naam; steps/data alag)
+  onSnapshot(doc(db, COL_SETTINGS, "fmsNames"), (snap) => { _set({ fmsNames: snap.exists() ? (snap.data() || {}) : {} }); }, (err) => console.error("fmsNames:", err.message));
   // Display prefs — real-time
   onSnapshot(doc(db, COL_SETTINGS, "displayPrefs"), (snap) => { if (snap.exists()) _set({ displayPrefs: snap.data() }); }, (err) => setError(err.message));
   // Messages — real-time
@@ -287,6 +290,10 @@ const loginUser = async (username, password) => {
 // ══════════════════════════════════════════════════════════════
 const saveSteps = async (fms1, fms2) => {
   try   { await setDoc(doc(db, COL_SETTINGS, "steps"), { fms1, fms2 }); }
+  catch (e) { setError(e.message); }
+};
+const saveFmsNames = async (names) => {
+  try   { await setDoc(doc(db, COL_SETTINGS, "fmsNames"), names, { merge: true }); }
   catch (e) { setError(e.message); }
 };
 const saveDisplayPrefs = async (prefsData) => {
@@ -385,7 +392,7 @@ const saveSheetSyncCfg = async (cfg) => {
 const ACTIONS = {
   saveCase, addCase, deleteCase,
   saveUser, deleteUser, addUser, loginUser,
-  saveSteps, saveDisplayPrefs,
+  saveSteps, saveDisplayPrefs, saveFmsNames,
   sendMessage, markMessageRead, markAllMessagesRead, deleteMessage,
   addActivityLog,
   saveDashboards, saveReportsCfg, saveExtraFms, saveProjectStatusCfg,
@@ -403,7 +410,7 @@ export function useFirestore() {
     extraFms: s.extraFms, displayPrefs: s.displayPrefs, loading: s.loading, error: s.error,
     messages: s.messages, dashboards: s.dashboards, reportsCfg: s.reportsCfg,
     projectStatusCfg: s.projectStatusCfg, activityLog: s.activityLog, webhookCfg: s.webhookCfg,
-    sheetSyncCfg: s.sheetSyncCfg,
+    sheetSyncCfg: s.sheetSyncCfg, fmsNames: s.fmsNames,
     ...ACTIONS,
   };
 }

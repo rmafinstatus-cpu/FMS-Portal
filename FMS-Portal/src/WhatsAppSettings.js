@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 
+import { fmsL } from "./fmsNames";
 const C = {
   primary:"#1557A0",accent:"#2196F3",success:"#16A34A",
   warning:"#F59E0B",danger:"#DC2626",bg:"#F4F7FB",
@@ -470,7 +471,7 @@ export default function WhatsAppSettings({
                       : <div style={{fontWeight:800,fontSize:14,color:tpl.enabled?C.text:C.muted}}>{tpl.name}</div>
                     }
                     <div style={{display:"flex",gap:6,marginTop:4,flexWrap:"wrap",alignItems:"center"}}>
-                      <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:20,background:tpl.color+"15",color:tpl.color,border:`1px solid ${tpl.color}33`}}>{TRIGGER_LABELS[tpl.trigger]}</span>
+                      <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:20,background:tpl.color+"15",color:tpl.color,border:`1px solid ${tpl.color}33`}}>{fmsL(TRIGGER_LABELS[tpl.trigger])}</span>
                       <code style={{fontSize:10,background:"#F1F5F9",color:"#374151",padding:"2px 7px",borderRadius:4}}>{tpl.metaTemplateName}</code>
                       {!tpl.enabled&&<span style={{fontSize:10,fontWeight:700,color:C.muted,background:"#F1F5F9",padding:"2px 7px",borderRadius:20}}>Disabled</span>}
                       <span style={{fontSize:10,color:C.muted}}>{tpl.description}</span>
@@ -531,7 +532,7 @@ export default function WhatsAppSettings({
                         <div>
                           <label style={lbl}>Trigger</label>
                           <select style={sel} value={tpl.trigger} onChange={e=>updT(tpl.id,{trigger:e.target.value})}>
-                            {Object.entries(TRIGGER_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+                            {Object.entries(TRIGGER_LABELS).map(([k,v])=><option key={k} value={k}>{fmsL(v)}</option>)}
                           </select>
                         </div>
                         <div>
@@ -607,7 +608,7 @@ export default function WhatsAppSettings({
           <div style={{background:"#FFF8E7",border:"1px solid #FCD34D",borderRadius:10,padding:"11px 16px",fontSize:12,color:"#92650A",display:"flex",gap:10}}>
             <Ic n="info" s={15} c="#F59E0B"/>
             <div>
-              <strong>Step Selection:</strong> Choose steps individually for T3 (FMS1) and T4 (FMS2).
+              <strong>Step Selection:</strong> Choose steps individually for T3 ({fmsL("FMS1")}) and T4 ({fmsL("FMS2")}).
               The message triggers only when selected steps are completed.
               <strong> Consolidate ON:</strong> all selected steps completed in a day → a single message.
               <strong> Dedup:</strong> only one message per step per day — no duplicates.
@@ -895,7 +896,7 @@ export default function WhatsAppSettings({
                 <div>
                   <label style={lbl}>Template *</label>
                   <select style={sel} value={msTplId} onChange={e=>setMsTplId(e.target.value)}>
-                    {tmpls.map(t=><option key={t.id} value={t.id}>{t.id}: {t.name} ({TRIGGER_LABELS[t.trigger]})</option>)}
+                    {tmpls.map(t=><option key={t.id} value={t.id}>{t.id}: {t.name} ({fmsL(TRIGGER_LABELS[t.trigger])})</option>)}
                   </select>
                 </div>
               </div>

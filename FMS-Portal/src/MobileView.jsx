@@ -4,6 +4,7 @@
 // ============================================================
 
 import { useState, useEffect, useRef } from "react";
+import { fmsL } from "./fmsNames";
 import { RMA_LOGO } from "./brandLogo";
 
 // ── COLORS (same as main app) ────────────────────────────────
@@ -103,8 +104,8 @@ export function MobileProjectCard({ c, onOpen, fms1Steps, fms2Steps }) {
 
   const stage = c.form2Submitted
     ? (p2 === 100 ? { label: "Completed", bg: "#F0FDF4", color: "#166534", border: "#86EFAC" }
-                  : { label: "FMS2 Active", bg: "#EFF6FF", color: "#1E40AF", border: "#BFDBFE" })
-    : { label: "FMS1 Active", bg: "#FFFBEB", color: "#92650A", border: "#FCD34D" };
+                  : { label: fmsL("FMS2 Active"), bg: "#EFF6FF", color: "#1E40AF", border: "#BFDBFE" })
+    : { label: fmsL("FMS1 Active"), bg: "#FFFBEB", color: "#92650A", border: "#FCD34D" };
 
   // Avatar initials from CA name
   const initials = c.teamLeader.replace("CA ", "").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
@@ -183,7 +184,7 @@ export function MobileProjectCard({ c, onOpen, fms1Steps, fms2Steps }) {
         {/* FMS1 Progress */}
         <div style={{ marginBottom: 7 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#92650A" }}>FMS1 — Doc Collection</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "#92650A" }}>{fmsL("FMS1 — Doc Collection")}</span>
             <span style={{ fontSize: 11, fontWeight: 800, color: p1 === 100 ? "#166534" : "#92650A" }}>{p1}%</span>
           </div>
           <StepDots steps={fms1Steps} stepData={c.fms1} color={C.warning} />
@@ -193,7 +194,7 @@ export function MobileProjectCard({ c, onOpen, fms1Steps, fms2Steps }) {
         {c.form2Submitted ? (
           <div style={{ marginBottom: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: "#1E40AF" }}>FMS2 — Bank Processing</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: "#1E40AF" }}>{fmsL("FMS2 — Bank Processing")}</span>
               <span style={{ fontSize: 11, fontWeight: 800, color: p2 === 100 ? "#166534" : "#1E40AF" }}>{p2}%</span>
             </div>
             {/* Per-bank mini rings row */}
@@ -238,7 +239,7 @@ export function MobileProjectCard({ c, onOpen, fms1Steps, fms2Steps }) {
         ) : (
           <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", background: "#F8FAFC", borderRadius: 8, border: `1px solid ${C.border}` }}>
             <Icon n="bank" s={12} c={C.muted} />
-            <span style={{ fontSize: 11, color: C.muted }}>FMS2 not started — submit to bank to activate</span>
+            <span style={{ fontSize: 11, color: C.muted }}>{fmsL("FMS2 not started — submit to bank to activate")}</span>
           </div>
         )}
       </div>
@@ -311,7 +312,7 @@ export function MobileDashboard({ cases, onNavigate, fms1Steps, fms2Steps, canEd
       {/* Stat grid 2x2 */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 18 }}>
         <StatPill label="Total Projects" value={total} color={C.primary} icon="folder" />
-        <StatPill label="FMS2 Active" value={fms2On} color={C.accent} icon="bank" />
+        <StatPill label={fmsL("FMS2 Active")} value={fms2On} color={C.accent} icon="bank" />
         {SHOW_OVERDUE ? <StatPill label="Overdue Steps" value={overdueTotal} color={overdueTotal > 0 ? C.danger : C.success} icon="alert" /> : <StatPill label="Completed" value={cases.filter(c => calcBankFms2Pct(c.bankFms2, c.form2Data?.banks || [], fms2Steps) === 100).length} color={C.success} icon="check" />}
         <StatPill label="Total Loan" value={`₹${(totalLoanAmt).toFixed(1)}Cr`} color="#7C3AED" icon="chart" />
       </div>
@@ -397,7 +398,7 @@ export function MobileCasesList({ cases, onNavigate, fms1Steps, fms2Steps }) {
         <div style={{ background: "#fff", borderRadius: 12, padding: "12px 14px", marginBottom: 12, border: `1px solid ${C.border}` }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.5px" }}>Filter By Stage</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-            {[{ v: "", l: "All" }, { v: "fms1", l: "FMS1" }, { v: "fms2", l: "FMS2" }, { v: "done", l: "Done ✓" }].map(f => (
+            {[{ v: "", l: "All" }, { v: "fms1", l: fmsL("FMS1") }, { v: "fms2", l: fmsL("FMS2") }, { v: "done", l: "Done ✓" }].map(f => (
               <button key={f.v} onClick={() => setFilterStage(f.v)} style={{
                 padding: "5px 12px", borderRadius: 20, border: `1.5px solid ${filterStage === f.v ? C.accent : C.border}`,
                 background: filterStage === f.v ? "#EFF6FF" : "#fff", color: filterStage === f.v ? C.accent : C.muted,
@@ -523,8 +524,6 @@ export function MobileDrawer({ open, onClose, currentUser, page, onNavigate, das
     { key: "dashboard", label: "Dashboard", icon: "home" },
     { key: "cases",     label: "All Projects", icon: "folder" },
     { key: "reports",   label: "Reports & Analytics", icon: "chart" },
-    { key: "nd_consol", label: "New Dash Consolidate", icon: "chart2" },
-    { key: "nd_bn",     label: "New Dash BN", icon: "bank" },
     ...dashboards.filter(d => d.showInNav !== false).map(d => ({ key: "dash_" + d.id, label: d.name, icon: "timeline", isDash: true })),
     ...(isAdmin ? [
       { key: "admin",      label: "User Management", icon: "shield" },
@@ -587,7 +586,7 @@ export function MobileDrawer({ open, onClose, currentUser, page, onNavigate, das
             </div>
             <div style={{ flex: 1, background: "rgba(255,255,255,0.06)", borderRadius: 8, padding: "6px 10px", textAlign: "center" }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: "#2196F3" }}>{fms2Active}</div>
-              <div style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", fontWeight: 600 }}>FMS2</div>
+              <div style={{ fontSize: 9, color: "rgba(255,255,255,0.4)", fontWeight: 600 }}>{fmsL("FMS2")}</div>
             </div>
           </div>
         </div>
@@ -696,8 +695,6 @@ export function MobileShell({
     dashboard: "Dashboard",
     cases: "All Projects",
     reports: "Reports",
-    nd_consol: "New Dash Consolidate",
-    nd_bn: "New Dash BN",
     admin: "User Management",
     settings: "Step Settings",
     dashbuilder: "Dashboard Builder",
