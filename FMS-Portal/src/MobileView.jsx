@@ -523,6 +523,8 @@ export function MobileDrawer({ open, onClose, currentUser, page, onNavigate, das
     { key: "dashboard", label: "Dashboard", icon: "home" },
     { key: "cases",     label: "All Projects", icon: "folder" },
     { key: "reports",   label: "Reports & Analytics", icon: "chart" },
+    { key: "nd_consol", label: "New Dash Consolidate", icon: "chart2" },
+    { key: "nd_bn",     label: "New Dash BN", icon: "bank" },
     ...dashboards.filter(d => d.showInNav !== false).map(d => ({ key: "dash_" + d.id, label: d.name, icon: "timeline", isDash: true })),
     ...(isAdmin ? [
       { key: "admin",      label: "User Management", icon: "shield" },
@@ -694,6 +696,8 @@ export function MobileShell({
     dashboard: "Dashboard",
     cases: "All Projects",
     reports: "Reports",
+    nd_consol: "New Dash Consolidate",
+    nd_bn: "New Dash BN",
     admin: "User Management",
     settings: "Step Settings",
     dashbuilder: "Dashboard Builder",
