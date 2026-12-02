@@ -338,6 +338,16 @@ const getSheetWebhookUrl = () => {
   if (_liveWebhookUrl !== null) return _liveWebhookUrl;
   try { return localStorage.getItem("fms_sheet_webhook_url") || ""; } catch { return ""; }
 };
+// Activity log → Google Sheet "Log" tab. Sub-step UNCHECK par naya row nahi likhte,
+// balki pehle wala "Sub-step Checked" row sheet se hata dete hain (LOG_REMOVE).
+// Portal ka apna Activity Log (Firestore) pehle jaisa hi rehta hai.
+function sendLogToSheet(entry) {
+  if (entry && entry.action === "Sub-step Unchecked") {
+    return sendToRawDataSheet("LOG_REMOVE", { ...entry, matchAction: "Sub-step Checked" });
+  }
+  return sendToRawDataSheet("LOG_ENTRY", entry);
+}
+
 async function sendToRawDataSheet(type, payload, _isRetry) {
   const url = getSheetWebhookUrl();
   if (!url) return null; // configure nahi kiya to silently skip, app kabhi block nahi hoga
@@ -2144,7 +2154,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       user: currentUser?.name || currentUser?.username || "User",
       timestamp: new Date().toLocaleString("en-IN"),
     };
-    sendToRawDataSheet("LOG_ENTRY",entry); // Google Sheet me bhi (jaisa pehle tha)
+    sendLogToSheet(entry); // Google Sheet me bhi (Uncheck par Checked row hata deta hai)
     onAddActivityLog&&onAddActivityLog(entry); // App ke andar Timeline tab me dikhane ke liye (Firestore)
   };
   const handleSave=()=>{onSave(data);setSaved(true);setTimeout(()=>setSaved(false),2000);};
@@ -8312,6 +8322,26 @@ function processPayload(payload) {
     return { success: true, row: target2.row1, doerCol: target2.doerCol1, actualCol: target2.actualCol1, statusCol: target2.statusCol1, remarkCol: target2.remarkCol1 };
   }
 
+  // NAYA: Sub-step UNCHECK par "Log" sheet se uska "Sub-step Checked" row hata do
+  // (Job Code + FMS Stage + Bank + Step + Sub-step match, sabse naya wala)
+  if (payload.type === "LOG_REMOVE") {
+    var shLr = ss.getSheetByName("Log");
+    if (!shLr) return { success: true, removed: 0 };
+    var lv = getAllValuesSafely(shLr);
+    var norm = function (v) { return String(v == null ? "" : v).trim(); };
+    var want = [norm(payload.clientJobCode), norm(payload.fmsStage), norm(payload.bankLabel), norm(payload.stepName), norm(payload.subStepName)];
+    var matchAction = norm(payload.matchAction || "Sub-step Checked");
+    for (var lr = lv.length - 1; lr >= 1; lr--) {
+      var rowv = lv[lr];
+      if (norm(rowv[1]) === want[0] && norm(rowv[3]) === want[1] && norm(rowv[4]) === want[2] &&
+          norm(rowv[5]) === want[3] && norm(rowv[6]) === want[4] && norm(rowv[7]) === matchAction) {
+        withRetry(function () { shLr.deleteRow(lr + 1); SpreadsheetApp.flush(); });
+        return { success: true, removed: 1, row: lr + 1 };
+      }
+    }
+    return { success: true, removed: 0 };
+  }
+
   if (payload.type === "LOG_ENTRY") {
     var shLog = ss.getSheetByName("Log");
     if (!shLog) {
@@ -9061,7 +9091,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
 
   const logActivity=(c,fmsStage,bankLabel,stepName,action,subStepName)=>{
     const entry={clientJobCode:c.clientJobCode||c.id||"",caseId:c.id,clientName:c.clientName||"",fmsStage,bankLabel:bankLabel||"",stepName:stepName||"",subStepName:subStepName||"",action,user:uname,timestamp:new Date().toLocaleString("en-IN")};
-    sendToRawDataSheet("LOG_ENTRY",entry);
+    sendLogToSheet(entry);
     onAddActivityLog&&onAddActivityLog(entry);
   };
 
@@ -9250,7 +9280,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                     <div style={{fontSize:13,fontWeight:700,color:C.text}}>{t.step.name}</div>
                     <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",marginTop:4}}>
                       <span style={{fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:6,background:stColor+"18",color:stColor}}>{groupName(stepGroup(t.step,t.stage==="FMS1"?"fms1":"fms2"))}</span>
-                      {t.bankLabel&&<span style={{fontSize:11,color:C.text,display:"inline-flex",alignItems:"center",gap:4}}><Ic n="bank" s={11} c={C.muted}/>{t.allBanksN>1?"Sabhi banks ("+((t.c.form2Data&&t.c.form2Data.banks||[]).length)+")":t.bankLabel}</span>}
+                      {t.bankLabel&&t.group==="fms2"&&<span style={{fontSize:11,color:C.text,display:"inline-flex",alignItems:"center",gap:4}}><Ic n="bank" s={11} c={C.muted}/>{t.allBanksN>1?"Sabhi banks ("+((t.c.form2Data&&t.c.form2Data.banks||[]).length)+")":t.bankLabel}</span>}
                       <Badge status={t.d.status||"Pending"}/>
                       {t.d.planned&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="clock" s={11} c={C.muted}/>Planned {t.d.planned}</span>}
                       {t.d.assignedTo&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="user" s={11} c={C.muted}/>{t.d.assignedTo}</span>}
@@ -9297,7 +9327,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
           <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:440,padding:22,boxShadow:"0 20px 50px rgba(0,0,0,0.25)"}}>
             <div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:4}}>Mark step as Completed?</div>
             <div style={{fontSize:13,color:C.muted,marginBottom:14,lineHeight:1.5}}>
-              <strong style={{color:C.text}}>{confirm.c.clientName}</strong> · {groupName(confirm.group||(confirm.stage==="FMS1"?"fms1":"fms2"))}{confirm.bankLabel?" · "+(confirm.allBanksN>1?"Sabhi banks":confirm.bankLabel):""}<br/>
+              <strong style={{color:C.text}}>{confirm.c.clientName}</strong> · {groupName(confirm.group||(confirm.stage==="FMS1"?"fms1":"fms2"))}{confirm.bankLabel&&confirm.group==="fms2"?" · "+(confirm.allBanksN>1?"Sabhi banks":confirm.bankLabel):""}<br/>
               Step {confirm.step.id}: <strong style={{color:C.text}}>{confirm.step.name}</strong>
             </div>
             {(()=>{const subs=confirm.step.subSteps||[];const sd=confirm.d.subStepsDone||{};const left=subs.filter(ss=>!isSubStepOn(sd[ss.id])).length;return left>0?(
