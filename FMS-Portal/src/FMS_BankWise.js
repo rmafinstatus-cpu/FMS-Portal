@@ -833,13 +833,13 @@ function DaysBadge({planned,status}){
 function Form1({onSubmit,onCancel}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
-  const [f,setF]=useState({clientName:"",projectName:"",proposalType:"",concernedPerson:"",teamLeader:"",assistant:"",termLoan:"",cashCredit:"",bankGuarantee:"",letterOfCredit:"",overdraft:"",lap:"",sublimitCC:"",attachment:null});
+  const [f,setF]=useState({clientName:"",projectName:"",proposalType:"",concernedPerson:"",mobileNumber:"",teamLeader:"",assistant:"",termLoan:"",cashCredit:"",bankGuarantee:"",letterOfCredit:"",overdraft:"",lap:"",sublimitCC:"",attachment:null});
   const [errors,setErrors]=useState({});
   const [busy,setBusy]=useState(false);
   const set=(k,v)=>{setF(p=>({...p,[k]:v}));setErrors(p=>({...p,[k]:""}));};
-  const validate=()=>{const e={};if(!f.clientName.trim())e.clientName="Required";if(!f.projectName.trim())e.projectName="Required";if(!f.proposalType)e.proposalType="Select type";if(!f.concernedPerson.trim())e.concernedPerson="Required";if(!f.teamLeader)e.teamLeader="Select leader";if(!f.assistant)e.assistant="Select assistant";return e;};
-  const handleSubmit=()=>{const e=validate();if(Object.keys(e).length){setErrors(e);return;}setBusy(true);setTimeout(()=>onSubmit({clientName:f.clientName,projectName:f.projectName,proposalType:f.proposalType,concernedPerson:f.concernedPerson,teamLeader:f.teamLeader,assistant:f.assistant,loanAmounts:{termLoan:f.termLoan,cashCredit:f.cashCredit,bankGuarantee:f.bankGuarantee,letterOfCredit:f.letterOfCredit,overdraft:f.overdraft,lap:f.lap,sublimitCC:f.sublimitCC}}),500);};
-  const reset=()=>{setF({clientName:"",projectName:"",proposalType:"",concernedPerson:"",teamLeader:"",assistant:"",termLoan:"",cashCredit:"",bankGuarantee:"",letterOfCredit:"",overdraft:"",lap:"",sublimitCC:"",attachment:null});setErrors({});};
+  const validate=()=>{const e={};if(!f.clientName.trim())e.clientName="Required";if(!f.projectName.trim())e.projectName="Required";if(!f.proposalType)e.proposalType="Select type";if(!f.concernedPerson.trim())e.concernedPerson="Required";{const mv=String(f.mobileNumber||"").replace(/[\s-]/g,"").replace(/^(\+91|0)/,"");if(mv&&!/^[6-9]\d{9}$/.test(mv))e.mobileNumber="Valid 10-digit mobile number daalein";}if(!f.teamLeader)e.teamLeader="Select leader";if(!f.assistant)e.assistant="Select assistant";return e;};
+  const handleSubmit=()=>{const e=validate();if(Object.keys(e).length){setErrors(e);return;}setBusy(true);setTimeout(()=>onSubmit({clientName:f.clientName,projectName:f.projectName,proposalType:f.proposalType,concernedPerson:f.concernedPerson,mobileNumber:String(f.mobileNumber||"").trim(),teamLeader:f.teamLeader,assistant:f.assistant,loanAmounts:{termLoan:f.termLoan,cashCredit:f.cashCredit,bankGuarantee:f.bankGuarantee,letterOfCredit:f.letterOfCredit,overdraft:f.overdraft,lap:f.lap,sublimitCC:f.sublimitCC}}),500);};
+  const reset=()=>{setF({clientName:"",projectName:"",proposalType:"",concernedPerson:"",mobileNumber:"",teamLeader:"",assistant:"",termLoan:"",cashCredit:"",bankGuarantee:"",letterOfCredit:"",overdraft:"",lap:"",sublimitCC:"",attachment:null});setErrors({});};
 
   const inpStyle=(k)=>({width:"100%",padding:"9px 12px",border:"1.5px solid "+(errors[k]?"#EF4444":"#D1D5DB"),borderRadius:6,fontSize:13,color:C.text,background:"#fff",outline:"none",boxSizing:"border-box",fontFamily:"inherit",transition:"border-color 0.15s"});
   const selStyle=(k)=>({...inpStyle(k),cursor:"pointer",appearance:"auto"});
@@ -889,6 +889,11 @@ function Form1({onSubmit,onCancel}){
             <input style={inpStyle("concernedPerson")} value={f.concernedPerson} onChange={e=>set("concernedPerson",e.target.value)} placeholder="e.g., Mr. Sharma"/>
             {errors.concernedPerson&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.concernedPerson}</div>}
           </div>
+        </div>
+        <div style={{marginBottom:14}}>
+          <label style={lblStyle}>Mobile Number</label>
+          <input style={inpStyle("mobileNumber")} type="tel" inputMode="numeric" maxLength={14} value={f.mobileNumber} onChange={e=>set("mobileNumber",e.target.value.replace(/[^\d+\s-]/g,""))} placeholder="e.g., 9876543210"/>
+          {errors.mobileNumber&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.mobileNumber}</div>}
         </div>
 
         {/* Row 3: Team Leader + Assistant */}
@@ -2598,7 +2603,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                   {/* Client Info grid */}
                   <div style={{fontSize:10,fontWeight:700,color:"#9CA3AF",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>CLIENT INFORMATION</div>
                   <div style={{display:"grid",gridTemplateColumns:infoGrid,gap:"0",border:"1px solid #E5E7EB",borderRadius:8,overflow:"hidden",marginBottom:20}}>
-                    {[{label:"Client Name",val:data.clientName},{label:"Project Name",val:data.projectName},{label:"Proposal Type",val:data.proposalType},{label:"Concerned Person",val:data.concernedPerson},{label:"Team Leader",val:data.teamLeader},{label:"Assistant",val:data.assistant}].map((item,i)=>(
+                    {[{label:"Client Name",val:data.clientName},{label:"Project Name",val:data.projectName},{label:"Proposal Type",val:data.proposalType},{label:"Concerned Person",val:data.concernedPerson},{label:"Mobile Number",val:data.mobileNumber||"—"},{label:"Team Leader",val:data.teamLeader},{label:"Assistant",val:data.assistant}].map((item,i)=>(
                       <div key={item.label} style={{padding:isMob?"9px 12px":"10px 14px",borderRight:cellBR(i),borderBottom:cellBB(i,6),background:"#fff",minWidth:0}}>
                         <div style={{fontSize:10,fontWeight:700,color:"#9CA3AF",textTransform:"uppercase",letterSpacing:"0.4px",marginBottom:3}}>{item.label}</div>
                         <div style={{fontSize:12,fontWeight:700,color:C.text,wordBreak:"break-word"}}>{item.val||"—"}</div>
@@ -2796,7 +2801,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
         {tab==="info"&&(
           <div style={{padding:isMob?"14px":"24px"}}>
             <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"repeat(3,1fr)",gap:isMob?10:14,marginBottom:20}}>
-              {[{label:"Project ID",val:data.id},{label:"Client Name",val:data.clientName},{label:"Project Name",val:data.projectName},{label:"Proposal Type",val:data.proposalType},{label:"Concerned Person",val:data.concernedPerson},{label:"Team Leader",val:data.teamLeader},{label:"Assistant",val:data.assistant},{label:"Registered Date",val:data.createdDate},{label:fmsL("FMS2 Status"),val:data.form2Submitted?"Activated ("+banks.length+" banks)":"Pending"}].map(it=>(<div key={it.label} style={{background:"#F8FAFC",borderRadius:8,padding:isMob?"10px 12px":"12px 16px",minWidth:0}}><div style={{fontSize:isMob?10:11,fontWeight:700,color:C.muted,textTransform:"uppercase",marginBottom:4}}>{it.label}</div><div style={{fontSize:isMob?13:14,fontWeight:700,color:C.text,wordBreak:"break-word"}}>{it.val||"—"}</div></div>))}
+              {[{label:"Project ID",val:data.id},{label:"Client Name",val:data.clientName},{label:"Project Name",val:data.projectName},{label:"Proposal Type",val:data.proposalType},{label:"Concerned Person",val:data.concernedPerson},{label:"Mobile Number",val:data.mobileNumber||"—"},{label:"Team Leader",val:data.teamLeader},{label:"Assistant",val:data.assistant},{label:"Registered Date",val:data.createdDate},{label:fmsL("FMS2 Status"),val:data.form2Submitted?"Activated ("+banks.length+" banks)":"Pending"}].map(it=>(<div key={it.label} style={{background:"#F8FAFC",borderRadius:8,padding:isMob?"10px 12px":"12px 16px",minWidth:0}}><div style={{fontSize:isMob?10:11,fontWeight:700,color:C.muted,textTransform:"uppercase",marginBottom:4}}>{it.label}</div><div style={{fontSize:isMob?13:14,fontWeight:700,color:C.text,wordBreak:"break-word"}}>{it.val||"—"}</div></div>))}
             </div>
             {data.loanAmounts&&Object.values(data.loanAmounts).some(v=>v)&&(<div style={{marginBottom:20}}><div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:10}}>Loan Amounts (Rs. Crores)</div><div style={{display:"flex",flexWrap:"wrap",gap:8}}>{Object.entries(data.loanAmounts).filter(([,v])=>v).map(([k,v])=>(<span key={k} style={{background:"#EFF6FF",border:"1px solid #BFDBFE",borderRadius:20,padding:"5px 14px",fontSize:13,fontWeight:700,color:C.primary}}>{LOAN_LABELS[k]||k}: Rs.{v} Cr</span>))}</div></div>)}
             {data.form2Submitted&&banks.length>0&&(
@@ -8247,6 +8252,12 @@ function processPayload(payload) {
 
     // Mail bhejo (fail ho to bhi Job Code response nahi tootna chahiye)
     var newRow1 = lastRow + 1;
+
+    // Mobile Number → RAW DATA column R (18). Alag se set karte hain taaki column Q
+    // (jo bhi formula/data ho) bilkul na chhuye. "'" se number text rehta hai (+91/0 safe).
+    if (payload.mobileNumber) {
+      try { setCellSafely(sh, newRow1, 18, "'" + String(payload.mobileNumber)); } catch (mErr) { Logger.log("Mobile (col R) set failed: " + mErr); }
+    }
     try { handleForm1(sh, newRow1); } catch (mailErr) { logMail_(newRow1, "", FIXED_CC, "Form1 Init", "ERROR", String(mailErr)); }
 
     return { success: true, clientJobCode: jobCode };
@@ -9601,6 +9612,7 @@ const updateProjectStatusCfg = (newCfg) => {
       timestamp: new Date().toLocaleString("en-IN"),
       clientName: data.clientName, projectName: data.projectName, proposalType: data.proposalType,
       concernedPerson: data.concernedPerson, teamLeader: data.teamLeader, assistant: data.assistant,
+      mobileNumber: data.mobileNumber || "", // RAW DATA column R
       termLoan: data.loanAmounts?.termLoan || "", cashCredit: data.loanAmounts?.cashCredit || "",
       bankGuarantee: data.loanAmounts?.bankGuarantee || "", letterOfCredit: data.loanAmounts?.letterOfCredit || "",
       overdraft: data.loanAmounts?.overdraft || "", lap: data.loanAmounts?.lap || "", sublimitCC: data.loanAmounts?.sublimitCC || "",
