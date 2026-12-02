@@ -9008,17 +9008,25 @@ function buildMyTasks(cases,fms1Steps,fms2Steps,onlyCurrent){
     // FMS1
     const f1=c.fms1||{};
     const p1=fms1Steps.filter(s=>!TASK_DONE_ST.includes((f1[s.id]&&f1[s.id].status)||"Pending"));
-    (onlyCurrent?p1.slice(0,1):p1).forEach(s=>out.push({key:c.id+"|f1|"+s.id,c,stage:"FMS1",bankIdx:null,bankLabel:"",step:s,d:f1[s.id]||{}}));
+    (onlyCurrent?p1.slice(0,1):p1).forEach(s=>out.push({key:c.id+"|f1|"+s.id,c,stage:"FMS1",group:stepGroup(s,"fms1"),bankIdx:null,bankLabel:"",step:s,d:f1[s.id]||{}}));
     // FMS2 (bank-wise) — sirf Form 2 submit hone ke baad
     if(c.form2Submitted){
       const banks=(c.form2Data&&c.form2Data.banks)||[];
+      const allBankSeen={}; // "Sabhi banks me ek saath" step — project me sirf EK task (Mark Done sab banks me lagta hai)
       banks.forEach((b,bi)=>{
         const bd=(c.bankFms2&&c.bankFms2[bi])||{};
         // Is bank pe project drop ho gaya to uske tasks nahi dikhenge
         if(Object.values(bd).some(x=>x&&x.status==="Drop Project")) return;
         const bankLabel=(b.bank||("Bank "+(bi+1)))+(b.branch?(" – "+b.branch):"");
         const p2=fms2Steps.filter(s=>!TASK_DONE_ST.includes((bd[s.id]&&bd[s.id].status)||"Pending"));
-        (onlyCurrent?p2.slice(0,1):p2).forEach(s=>out.push({key:c.id+"|f2|"+bi+"|"+s.id,c,stage:"FMS2",bankIdx:bi,bankLabel,step:s,d:bd[s.id]||{}}));
+        (onlyCurrent?p2.slice(0,1):p2).forEach(s=>{
+          if(s.allBanks&&banks.length>1){
+            if(allBankSeen[s.id]){allBankSeen[s.id].allBanksN++;return;}
+            const tk={key:c.id+"|f2|"+bi+"|"+s.id,c,stage:"FMS2",group:stepGroup(s,"fms2"),bankIdx:bi,bankLabel,step:s,d:bd[s.id]||{},allBanksN:1};
+            allBankSeen[s.id]=tk;out.push(tk);return;
+          }
+          out.push({key:c.id+"|f2|"+bi+"|"+s.id,c,stage:"FMS2",group:stepGroup(s,"fms2"),bankIdx:bi,bankLabel,step:s,d:bd[s.id]||{}});
+        });
       });
     }
   });
@@ -9034,23 +9042,25 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
   const [confirm,setConfirm]=useState(null); // task jo mark done ho raha hai
   const [remark,setRemark]=useState("");
   const [busyKey,setBusyKey]=useState("");
+  const [openSubs,setOpenSubs]=useState({}); // kis task ka sub-step checklist khula hai
   const [toast,setToast]=useState(null);
   const showToast=(msg,ok=true)=>{setToast({msg,ok});setTimeout(()=>setToast(null),3500);};
   const uname=currentUser?.name||currentUser?.username||"User";
 
   const tasks=useMemo(()=>buildMyTasks(cases,fms1Steps,fms2Steps,onlyCurrent),[cases,fms1Steps,fms2Steps,onlyCurrent]);
   const filtered=tasks.filter(t=>{
-    if(stageF&&t.stage!==stageF) return false;
+    if(stageF&&t.group!==stageF) return false;
     if(q){const s=q.toLowerCase();const hay=[t.c.clientName,t.c.id,t.c.clientJobCode,t.c.projectName,t.step.name,t.bankLabel].join(" ").toLowerCase();if(!hay.includes(s)) return false;}
     return true;
   });
   // Project-wise group
   const groups=[];const gi={};
   filtered.forEach(t=>{if(gi[t.c.id]==null){gi[t.c.id]=groups.length;groups.push({c:t.c,items:[]});}groups[gi[t.c.id]].items.push(t);});
-  const cnt1=tasks.filter(t=>t.stage==="FMS1").length, cnt2=tasks.filter(t=>t.stage==="FMS2").length;
+  // Filter chips: har FMS group (naye naam ke saath) — step jis FMS me set hai usi me count
+  const groupChips=(()=>{const keys=["fms1","fms2"];tasks.forEach(t=>{if(!keys.includes(t.group))keys.push(t.group);});return keys.map(k=>({key:k,label:groupName(k),n:tasks.filter(t=>t.group===k).length}));})();
 
-  const logActivity=(c,fmsStage,bankLabel,stepName,action)=>{
-    const entry={clientJobCode:c.clientJobCode||c.id||"",caseId:c.id,clientName:c.clientName||"",fmsStage,bankLabel:bankLabel||"",stepName:stepName||"",subStepName:"",action,user:uname,timestamp:new Date().toLocaleString("en-IN")};
+  const logActivity=(c,fmsStage,bankLabel,stepName,action,subStepName)=>{
+    const entry={clientJobCode:c.clientJobCode||c.id||"",caseId:c.id,clientName:c.clientName||"",fmsStage,bankLabel:bankLabel||"",stepName:stepName||"",subStepName:subStepName||"",action,user:uname,timestamp:new Date().toLocaleString("en-IN")};
     sendToRawDataSheet("LOG_ENTRY",entry);
     onAddActivityLog&&onAddActivityLog(entry);
   };
@@ -9136,6 +9146,48 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
     }
   };
 
+  // Sub-step check/uncheck — bilkul project ke andar wala logic: sirf subStepsDone
+  // badalta hai (by + time ke saath), Activity Log me entry, koi status/sheet change nahi.
+  // "Sabhi banks me ek saath" step ho to baaki banks me bhi (drop / locked banks skip).
+  const toggleSub=async(t,ss)=>{
+    if(!canEdit){showToast("You have view-only access. Contact Admin.",false);return;}
+    if(t.d.locked===true) return;
+    const c=(cases||[]).find(x=>x.id===t.c.id)||t.c; // latest copy
+    const stepId=t.step.id;
+    const cur=(t.stage==="FMS1"?(c.fms1||{})[stepId]:((c.bankFms2||{})[t.bankIdx]||{})[stepId])||{};
+    const done=cur.subStepsDone||{};
+    const isChecked=isSubStepOn(done[ss.id]);
+    const ts=new Date().toLocaleString("en-IN",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+    const val=isChecked?false:{done:true,by:uname,at:ts};
+    const k=t.key+"|"+ss.id;setBusyKey(k);
+    try{
+      if(t.stage==="FMS1"){
+        const f1=c.fms1||{};
+        await onSaveCase({...c,fms1:{...f1,[stepId]:{...cur,subStepsDone:{...done,[ss.id]:val}}}});
+        logActivity(c,"FMS1",null,t.step.name,isChecked?"Sub-step Unchecked":"Sub-step Checked",ss.name);
+      }else{
+        const all={...(c.bankFms2||{})};
+        const targets=[t.bankIdx];
+        const _bks=(c.form2Data&&c.form2Data.banks)||[];
+        if(t.step.allBanks&&_bks.length>1){
+          _bks.forEach((_,bi)=>{
+            if(bi===t.bankIdx) return;
+            const bd=all[bi]||{};
+            if(Object.entries(bd).some(([sid,x])=>x&&x.status==="Drop Project"&&Number(sid)!==stepId)) return;
+            if(bd[stepId]&&bd[stepId].locked===true) return;
+            targets.push(bi);
+          });
+        }
+        targets.forEach(bi=>{const bd=all[bi]||{};const sd=bd[stepId]||{};all[bi]={...bd,[stepId]:{...sd,subStepsDone:{...(sd.subStepsDone||{}),[ss.id]:val}}};});
+        await onSaveCase({...c,bankFms2:all});
+        logActivity(c,"FMS2",t.bankLabel,t.step.name,isChecked?"Sub-step Unchecked":"Sub-step Checked",ss.name);
+      }
+    }catch(e){
+      console.error("My Tasks sub-step save failed:",e);
+      showToast("Save failed: "+(e&&e.message?e.message:"try again"),false);
+    }finally{setBusyKey("");}
+  };
+
   const chip=(on)=>({padding:"7px 14px",borderRadius:9,border:"1.5px solid "+(on?C.primary:"#DDE3EE"),background:on?"#EFF6FF":"#fff",color:on?C.primary:C.muted,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"});
 
   if(!linkedCount){
@@ -9154,8 +9206,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
       <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <button style={chip(stageF==="")} onClick={()=>setStageF("")}>All ({tasks.length})</button>
-          <button style={chip(stageF==="FMS1")} onClick={()=>setStageF("FMS1")}>{fmsL("FMS1 (")}{cnt1})</button>
-          <button style={chip(stageF==="FMS2")} onClick={()=>setStageF("FMS2")}>{fmsL("FMS2 (")}{cnt2})</button>
+          {groupChips.map(gc=><button key={gc.key} style={chip(stageF===gc.key)} onClick={()=>setStageF(gc.key)}>{gc.label} ({gc.n})</button>)}
         </div>
         <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",width:isMob?"100%":"auto"}}>
           <div style={{position:"relative",flex:isMob?1:"none"}}>
@@ -9199,12 +9250,35 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                     <div style={{fontSize:13,fontWeight:700,color:C.text}}>{t.step.name}</div>
                     <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",marginTop:4}}>
                       <span style={{fontSize:10,fontWeight:800,padding:"2px 7px",borderRadius:6,background:stColor+"18",color:stColor}}>{groupName(stepGroup(t.step,t.stage==="FMS1"?"fms1":"fms2"))}</span>
-                      {t.bankLabel&&<span style={{fontSize:11,color:C.text,display:"inline-flex",alignItems:"center",gap:4}}><Ic n="bank" s={11} c={C.muted}/>{t.bankLabel}</span>}
+                      {t.bankLabel&&<span style={{fontSize:11,color:C.text,display:"inline-flex",alignItems:"center",gap:4}}><Ic n="bank" s={11} c={C.muted}/>{t.allBanksN>1?"Sabhi banks ("+((t.c.form2Data&&t.c.form2Data.banks||[]).length)+")":t.bankLabel}</span>}
                       <Badge status={t.d.status||"Pending"}/>
                       {t.d.planned&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="clock" s={11} c={C.muted}/>Planned {t.d.planned}</span>}
                       {t.d.assignedTo&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="user" s={11} c={C.muted}/>{t.d.assignedTo}</span>}
-                      {subs.length>0&&<span style={{fontSize:11,color:subDone===subs.length?"#16A34A":C.muted}}>Sub-steps {subDone}/{subs.length}</span>}
+                      {subs.length>0&&<button onClick={()=>setOpenSubs(p=>({...p,[t.key]:!p[t.key]}))}
+                        style={{fontSize:11,fontWeight:700,color:subDone===subs.length?"#16A34A":C.primary,background:subDone===subs.length?"#DCFCE7":"#EFF6FF",border:"1px solid "+(subDone===subs.length?"#86EFAC":"#BFDBFE"),borderRadius:10,padding:"2px 9px",cursor:"pointer",fontFamily:"inherit"}}>
+                        Sub-steps {subDone}/{subs.length} {openSubs[t.key]?"▲":"▼"}
+                      </button>}
                     </div>
+                    {subs.length>0&&openSubs[t.key]&&(
+                      <div style={{marginTop:8,display:"flex",flexDirection:"column",gap:5,maxWidth:520}}>
+                        {subs.map(ss=>{
+                          const entry=sd[ss.id];const on=isSubStepOn(entry);
+                          const by=(entry&&entry!==true&&entry.by)||"";const at=(entry&&entry!==true&&entry.at)||"";
+                          const can=canEdit&&t.d.locked!==true;const sBusy=busyKey===t.key+"|"+ss.id;
+                          return(
+                            <div key={ss.id} onClick={()=>{if(can&&!busyKey)toggleSub(t,ss);}}
+                              style={{display:"flex",alignItems:"center",gap:9,padding:"6px 9px",borderRadius:7,background:on?"#F0FDF4":"#fff",border:"1px solid "+(on?"#86EFAC":"#E5E7EB"),cursor:can?"pointer":"default",opacity:sBusy?0.5:1}}>
+                              <div style={{width:16,height:16,borderRadius:4,border:"2px solid "+(on?"#22C55E":C.border),background:on?"#22C55E":"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+                                {on&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
+                              </div>
+                              <span style={{flex:1,fontSize:12,color:on?"#166534":C.text,textDecoration:on?"line-through":"none",fontWeight:on?600:400}}>{ss.name}</span>
+                              {on&&by&&<span style={{fontSize:10,fontWeight:600,color:"#166534",background:"#DCFCE7",padding:"2px 8px",borderRadius:20,whiteSpace:"nowrap"}}>{by}{at?" · "+at:""}</span>}
+                            </div>
+                          );
+                        })}
+                        {!canEdit&&<div style={{fontSize:11,color:C.muted}}>View-only access — sub-steps cannot be changed.</div>}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <button disabled={!canEdit||busy} onClick={()=>{setConfirm(t);setRemark(t.d.remarks||"");}}
@@ -9223,7 +9297,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
           <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:440,padding:22,boxShadow:"0 20px 50px rgba(0,0,0,0.25)"}}>
             <div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:4}}>Mark step as Completed?</div>
             <div style={{fontSize:13,color:C.muted,marginBottom:14,lineHeight:1.5}}>
-              <strong style={{color:C.text}}>{confirm.c.clientName}</strong> · {confirm.stage}{confirm.bankLabel?" · "+confirm.bankLabel:""}<br/>
+              <strong style={{color:C.text}}>{confirm.c.clientName}</strong> · {groupName(confirm.group||(confirm.stage==="FMS1"?"fms1":"fms2"))}{confirm.bankLabel?" · "+(confirm.allBanksN>1?"Sabhi banks":confirm.bankLabel):""}<br/>
               Step {confirm.step.id}: <strong style={{color:C.text}}>{confirm.step.name}</strong>
             </div>
             {(()=>{const subs=confirm.step.subSteps||[];const sd=confirm.d.subStepsDone||{};const left=subs.filter(ss=>!isSubStepOn(sd[ss.id])).length;return left>0?(
