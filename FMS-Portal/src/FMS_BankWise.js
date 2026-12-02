@@ -1176,9 +1176,9 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                   </div>
                 )}
                 {!isLocked&&!canEdit&&<div style={{display:"flex",alignItems:"center",gap:6,padding:"8px 12px",background:"#F8FAFC",border:"1px solid #CBD5E1",borderRadius:8,marginBottom:12,fontSize:12,color:"#64748B"}}><Ic n="lock" s={13} c="#94A3B8"/> View Only — Contact Admin to edit this step</div>}
-               <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"1fr 1fr 1fr 1fr",gap:12,marginBottom:12,opacity:isLocked?0.65:1}}>
+               <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"1fr 1fr 1fr",gap:12,marginBottom:12,opacity:isLocked?0.65:1}}>
                   <div><label style={lbl}>Status</label><select style={{...sel,opacity:stepCanEdit?1:0.7}} disabled={!stepCanEdit} value={d.status||"Pending"} onChange={e=>{if(!stepCanEdit)return;const newStatus=e.target.value;onChange(step.id,"status",newStatus);if(newStatus==="Completed"){const uname=currentUser?.name||currentUser?.username||"User";onChange(step.id,"doneBy",uname);onChange(step.id,"lockedAt",todayStr());onChange(step.id,"locked",true);onLogActivity&&onLogActivity("FMS1",null,step.name,null,"Step Completed");}}}>{STATUS_LIST.map(s=><option key={s}>{s}</option>)}</select></div>
-                  <div><label style={lbl}>Assigned To</label><select style={{...sel,opacity:stepCanEdit?1:0.7}} disabled={!stepCanEdit} value={d.assignedTo||""} onChange={e=>stepCanEdit&&onChange(step.id,"assignedTo",e.target.value)}><option value="">Select...</option>{ALL_MEMBERS.map(m=><option key={m}>{m}</option>)}</select></div>
+                  {/* Assigned To field hataya gaya — data (assignedTo) jaisa hai waisa rahega */}
                   <div>
                     <label style={lbl}>Planned Date {idx===0&&!d.planned?<span style={{fontSize:9,background:"#EFF6FF",color:"#1E40AF",padding:"1px 5px",borderRadius:4,marginLeft:3}}>Auto on Response</span>:null}</label>
                     <input type="date" readOnly={!stepCanEdit} style={{...inp,borderColor:d.planned?"#86EFAC":inp.borderColor,opacity:stepCanEdit?1:0.7,cursor:stepCanEdit?"text":"default"}} value={d.planned||""} onChange={e=>stepCanEdit&&onChange(step.id,"planned",e.target.value)}/>
@@ -1346,7 +1346,7 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                   </div>
                 )}
                 {!isLocked&&!canEdit&&<div style={{display:"flex",alignItems:"center",gap:6,padding:"8px 12px",background:"#F8FAFC",border:"1px solid #CBD5E1",borderRadius:8,marginBottom:12,fontSize:12,color:"#64748B"}}><Ic n="lock" s={13} c="#94A3B8"/> View Only — Contact Admin to edit this step</div>}
-                <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"1fr 1fr 1fr 1fr",gap:12,marginBottom:12,opacity:isLocked?0.65:1}}>
+                <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"1fr 1fr 1fr",gap:12,marginBottom:12,opacity:isLocked?0.65:1}}>
                   <div><label style={lbl}>Status</label>
                     <select style={{...sel,opacity:stepCanEdit?1:0.7}} disabled={!stepCanEdit}
                       value={d.status||"Pending"}
@@ -1354,7 +1354,7 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                       {STATUS_LIST_FMS2.map(s=><option key={s}>{s}</option>)}
                     </select>
                   </div>
-                  <div><label style={lbl}>Assigned To</label><select style={{...sel,opacity:stepCanEdit?1:0.7}} disabled={!stepCanEdit} value={d.assignedTo||""} onChange={e=>stepCanEdit&&onChange(selBank,step.id,"assignedTo",e.target.value)}><option value="">Select...</option>{ALL_MEMBERS.map(m=><option key={m}>{m}</option>)}</select></div>
+                  {/* Assigned To field hataya gaya — data (assignedTo) jaisa hai waisa rahega */}
                   <div>
                     <label style={lbl}>Planned Date {step.id===9&&!d.planned?<span style={{fontSize:9,background:"#EFF6FF",color:"#1E40AF",padding:"1px 5px",borderRadius:4,marginLeft:3}}>Auto on Response</span>:null}</label>
                     <input type="date" readOnly={!stepCanEdit} style={{...inp,borderColor:d.planned?"#86EFAC":inp.borderColor,opacity:stepCanEdit?1:0.7,cursor:stepCanEdit?"text":"default"}} value={d.planned||""} onChange={e=>stepCanEdit&&onChange(selBank,step.id,"planned",e.target.value)}/>
