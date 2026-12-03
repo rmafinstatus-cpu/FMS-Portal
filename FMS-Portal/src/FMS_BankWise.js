@@ -349,6 +349,9 @@ const todayStr  = () => new Date().toISOString().split("T")[0];
 const daysDiff  = (dateStr) => { if(!dateStr) return null; const d=Math.floor((new Date()-new Date(dateStr))/(1000*60*60*24)); return d; };
 // Overdue portal me kahin bhi show nahi hota (Client / User / Admin sab). Wapas chahiye to SHOW_OVERDUE=true kar do.
 const SHOW_OVERDUE = false;
+// Step Dashboards me pending step ki Planned date nahi dikhegi (sirf ✓ / NA / Prog.). Data me planned date
+// (auto-chain, FMS tab, WhatsApp, Sheet) pehle jaisi save hoti hai. Wapas dikhani ho to true kar do.
+const SHOW_PLANNED_IN_DASH = false;
 const isOverdueRaw = (planned,status) => { if(!planned||status==="Completed"||status==="N/A") return false; return daysDiff(planned)>0; };
 const isOverdue = (planned,status) => SHOW_OVERDUE && isOverdueRaw(planned,status);
 // Sub-step "done" entry ab {done:true,by:userName,at:timestamp} object hota hai
@@ -1518,7 +1521,7 @@ function StepDashboard({data,fms1Steps:f1s,fms2Steps:f2s}){
     if(st==="N/A") return {v:"NA",type:"na"};
     if(st==="In Progress") return {v:"Prog.",type:"inprog"};
     if(SHOW_OVERDUE&&d.planned){const diff=daysDiff(d.planned);if(diff!==null&&diff>0)return {v:d.planned,type:"overdue"};}
-    if(d.planned) return {v:d.planned,type:"pending"};
+    if(SHOW_PLANNED_IN_DASH&&d.planned) return {v:d.planned,type:"pending"};
     return {v:"—",type:"empty"};
   };
 
@@ -3764,7 +3767,7 @@ function getDCell(stepData,sid,locked){
   if(st==="N/A") return {v:"NA",type:"na"};
   if(st==="In Progress") return {v:d.planned||"Prog.",type:"inprog"};
   if(SHOW_OVERDUE&&d.planned){const diff=daysDiff(d.planned);if(diff!==null&&diff>0)return {v:d.planned,type:"overdue"};}
-  if(d.planned) return {v:d.planned,type:"planned"};
+  if(SHOW_PLANNED_IN_DASH&&d.planned) return {v:d.planned,type:"planned"};
   return {v:"—",type:"empty"};
 }
 
@@ -5256,7 +5259,7 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
     if(st==="N/A") return {v:"NA",type:"na"};
     if(st==="In Progress") return {v:"Prog.",type:"inprog"};
     if(SHOW_OVERDUE&&d.planned){const diff=daysDiff(d.planned);if(diff!==null&&diff>0)return {v:"⚠"+d.planned.slice(-5),type:"overdue"};}
-    if(d.planned) return {v:d.planned.slice(-5),type:"pending"};
+    if(SHOW_PLANNED_IN_DASH&&d.planned) return {v:d.planned.slice(-5),type:"pending"};
     return {v:"—",type:"empty"};
   };
 
