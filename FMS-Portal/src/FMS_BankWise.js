@@ -632,6 +632,19 @@ async function runDashStatusSync(cases,cfg){
       rowsByKey[key]=rows.slice(start)
         .filter(r=>(r[sc.code]||"").trim()||(r[sc.name]||"").trim())
         .map(r=>({code:r[sc.code]||"",name:r[sc.name]||"",bank:sc.bank>=0?(r[sc.bank]||""):"",tl:sc.tl>=0?(r[sc.tl]||""):""}));
+      // BLANK-SHEET GUARD: sheet khaali mili (data delete / galti se clear) lekin portal me
+      // is status ke projects hain → sheet ko "error" maano, status untouched rahe.
+      if(rowsByKey[key].length===0){
+        const _toA=(v)=>Array.isArray(v)?v:v?[v]:[];
+        const inPortal=Object.values((cfg&&cfg.statuses)||{}).filter(st=>st&&(
+          _toA(st.projectStatus).includes(key)||Object.values(st.banks||{}).some(b=>_toA(b).includes(key))
+        )).length;
+        if(inPortal>0){
+          delete rowsByKey[key];
+          errors.push(sheet+" khaali mili (0 rows) — portal ke "+inPortal+" project ka status untouched, skip kiya");
+          continue;
+        }
+      }
       okKeys.push(key);
     }catch(e){errors.push(sheet+": "+e.message);}
   }
@@ -714,8 +727,7 @@ async function runDashStatusSync(cases,cfg){
   });
   const newStatuses={...prevStatuses};
   let changedCases=0;
-  const runSheetOk=okKeys.includes("running");
-  const withRunning=(v)=>{const a=toArr(v);return a.includes("running")?v:toVal(order.filter(k=>k==="running"||a.includes(k)));};
+  const keptRows=new Set(); // jin projects ka status sheet me na milne ki wajah se bachaya gaya
   const allIds=new Set([...(cases||[]).map(c=>c.id),...Object.keys(prevStatuses)]);
   const caseById={};(cases||[]).forEach(c=>{caseById[c.id]=c;});
   allIds.forEach(cid=>{
@@ -729,18 +741,31 @@ async function runDashStatusSync(cases,cfg){
     biKeys.forEach(bi=>{
       const set=(bankSets[cid]||{})[bi];
       let v=merge(banks[bi],set);
+      // PARTIAL-DELETE GUARD: bank kisi bhi dash sheet me nahi mila (row delete / galti) →
+      // status hatao mat, purana hi rahe. Sirf tab badlega jab bank kisi sheet me dikhe (move).
+      if(!(set&&set.size)&&toArr(banks[bi]).length>0){
+        if(JSON.stringify(v)!==JSON.stringify(banks[bi])&&caseById[cid]) keptRows.add(cid);
+        v=banks[bi];
+      }
       if(arBanks[bi]){
         // Bank Submit se auto-Running: sheet me (kisi bhi dash me) aate hi sheet master → marker hata do
         if(set&&set.size) delete arBanks[bi];
-        else if(runSheetOk) v=withRunning(v); // abhi sheet me nahi aaya → Running bana rahe
+        // Sheet me nahi aaya: status upar guard se as-it-is hai. Admin ne manually Running hata diya ho
+        // to marker bhi hata do — sync Running dobara nahi lagayega.
+        else if(!toArr(v).includes("running")) delete arBanks[bi];
       }
       if(v===""&&banks[bi]===undefined) return;
       banks[bi]=v;
     });
     let pStatus=merge(prev.projectStatus,projSets[cid]);
+    // PARTIAL-DELETE GUARD: project kisi bhi dash sheet me nahi mila → purana status untouched
+    if(!(projSets[cid]&&projSets[cid].size)&&toArr(prev.projectStatus).length>0){
+      if(JSON.stringify(pStatus)!==JSON.stringify(prev.projectStatus)&&caseById[cid]) keptRows.add(cid);
+      pStatus=prev.projectStatus;
+    }
     if(arProject){
       if(projSets[cid]&&projSets[cid].size) arProject="";
-      else if(runSheetOk) pStatus=withRunning(pStatus);
+      else if(!toArr(pStatus).includes("running")) arProject=""; // manual change → sync nahi chhedega
     }
     const next={...prev,projectStatus:pStatus};
     if(Object.keys(banks).length) next.banks=banks;
@@ -755,7 +780,7 @@ async function runDashStatusSync(cases,cfg){
   });
   const now=new Date().toLocaleString("en-IN");
   const summary=okKeys.length
-    ? perSheet.map(p=>`${p.sheet}: ${p.sheetCount}→${p.portalCount}`).join(" · ")+` · ${changedCases} updated`+(unmatched.length?` · ${unmatched.length} issues`:"")+(errors.length?` · ⚠ ${errors.join("; ")}`:"")
+    ? perSheet.map(p=>`${p.sheet}: ${p.sheetCount}→${p.portalCount}`).join(" · ")+` · ${changedCases} updated`+(keptRows.size?` · 🛡 ${keptRows.size} project sheet me nahi mile — status untouched`:"")+(unmatched.length?` · ${unmatched.length} issues`:"")+(errors.length?` · ⚠ ${errors.join("; ")}`:"")
     : (errors.length?"❌ "+errors.join("; "):"❌ No sheet URL is set");
   const newCfg={...cfg,statuses:newStatuses,dashSync:{...ds,lastSync:now,lastResult:summary,lastStats:perSheet}};
   return {cfg:newCfg,changed:changedCases>0,ok:okKeys.length>0,summary,unmatched,errors,perSheet};
