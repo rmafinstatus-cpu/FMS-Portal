@@ -296,6 +296,40 @@ const setMessages = (fn) => { _messagesStore = fn(_messagesStore); };
 // -- HELPERS
 const initSteps     = (steps) => steps.reduce((a,s)=>({...a,[s.id]:{planned:"",actual:"",status:"Pending",remarks:"",assignedTo:"",subStepsDone:{}}}),{});
 const initBankFms2  = (banks, fms2Steps) => banks.reduce((a,_,i)=>({...a,[i]:initSteps(fms2Steps||getFms2Steps())}),{});
+
+// -- CASE NORMALIZE (CaseDetail ka purana initializer — ab bina original object mutate kiye) --
+const normalizeCase=(c,fms1Steps,fms2Steps)=>{
+  const d={...(c||{})};
+  d.fms1={...initSteps(fms1Steps),...(d.fms1||{})};
+  if(d.form2Submitted&&d.form2Data&&d.form2Data.banks){
+    if(!d.bankFms2) d.bankFms2=initBankFms2(d.form2Data.banks,fms2Steps);
+    else{
+      d.bankFms2={...d.bankFms2};
+      const bankCount=(d.form2Data.banks||[]).length;
+      for(let i=0;i<bankCount;i++) d.bankFms2[i]={...initSteps(fms2Steps),...(d.bankFms2[i]||{})};
+    }
+  }
+  return d;
+};
+// -- 3-WAY MERGE (stale overwrite fix) ----------------------------------
+// base  = Firestore ka wo version jisse local data bana tha
+// local = project page pe user ke edits
+// remote= Firestore ka latest (My Tasks / dusre user ke changes)
+// Jo field/step local me badla wahi local se jata hai, baaki sab remote (latest) se.
+const _isPlainObj=(v)=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const merge3=(base,local,remote)=>{
+  if(local===base) return remote;
+  if(_isPlainObj(base)&&_isPlainObj(local)&&_isPlainObj(remote)){
+    const out={...remote};
+    new Set([...Object.keys(base),...Object.keys(local)]).forEach(k=>{
+      if(local[k]===base[k]) return;
+      if(local[k]===undefined) delete out[k];
+      else out[k]=merge3(base[k],local[k],remote[k]);
+    });
+    return out;
+  }
+  return local;
+};
 // % = Completed / (Total - N/A) — N/A steps percent me count nahi hote
 const calcPct       = (data,steps) => { if(!steps||!steps.length) return 0; const app=steps.filter(s=>((data&&data[s.id]&&data[s.id].status)||"")!=="N/A"); if(!app.length) return 0; const d=app.filter(s=>(data[s.id]&&data[s.id].status)==="Completed").length; return Math.round((d/app.length)*100); };
 const calcBankFms2Pct = (bankFms2,banks,fms2Steps) => {
@@ -667,9 +701,18 @@ async function runDashStatusSync(cases,cfg){
     const all=[...new Set([...keep,...order.filter(k=>set&&set.has(k))])];
     return toVal(all);
   };
-  const prevStatuses=cfg?.statuses||{};
+  // Race-safe: sheet fetch ke beech kisi Bank Submit ne auto-Running set kiya ho
+  // to uska latest entry lo (warna sync ka purana cfg usko overwrite kar deta).
+  const prevStatuses={...(cfg?.statuses||{})};
+  const _latestSt=(getProjectStatusCfg()||{}).statuses||{};
+  Object.entries(_latestSt).forEach(([cid,lv])=>{
+    const pv=prevStatuses[cid];
+    if(lv&&lv.autoRun&&JSON.stringify(lv.autoRun)!==JSON.stringify(pv&&pv.autoRun)) prevStatuses[cid]=lv;
+  });
   const newStatuses={...prevStatuses};
   let changedCases=0;
+  const runSheetOk=okKeys.includes("running");
+  const withRunning=(v)=>{const a=toArr(v);return a.includes("running")?v:toVal(order.filter(k=>k==="running"||a.includes(k)));};
   const allIds=new Set([...(cases||[]).map(c=>c.id),...Object.keys(prevStatuses)]);
   const caseById={};(cases||[]).forEach(c=>{caseById[c.id]=c;});
   allIds.forEach(cid=>{
@@ -677,14 +720,29 @@ async function runDashStatusSync(cases,cfg){
     const c=caseById[cid];
     const nb=((c&&c.form2Data&&c.form2Data.banks)||[]).length;
     const banks={...(prev.banks||{})};
+    const ar=prev.autoRun||{};
+    const arBanks={...(ar.banks||{})};let arProject=ar.project||"";
     const biKeys=new Set([...Object.keys(banks),...Array.from({length:nb},(_,i)=>String(i))]);
     biKeys.forEach(bi=>{
-      const v=merge(banks[bi],(bankSets[cid]||{})[bi]);
+      const set=(bankSets[cid]||{})[bi];
+      let v=merge(banks[bi],set);
+      if(arBanks[bi]){
+        // Bank Submit se auto-Running: sheet me (kisi bhi dash me) aate hi sheet master → marker hata do
+        if(set&&set.size) delete arBanks[bi];
+        else if(runSheetOk) v=withRunning(v); // abhi sheet me nahi aaya → Running bana rahe
+      }
       if(v===""&&banks[bi]===undefined) return;
       banks[bi]=v;
     });
-    const next={...prev,projectStatus:merge(prev.projectStatus,projSets[cid])};
+    let pStatus=merge(prev.projectStatus,projSets[cid]);
+    if(arProject){
+      if(projSets[cid]&&projSets[cid].size) arProject="";
+      else if(runSheetOk) pStatus=withRunning(pStatus);
+    }
+    const next={...prev,projectStatus:pStatus};
     if(Object.keys(banks).length) next.banks=banks;
+    if(arProject||Object.keys(arBanks).length) next.autoRun={...(arProject?{project:arProject}:{}),banks:arBanks};
+    else delete next.autoRun;
     if(JSON.stringify(next)!==JSON.stringify(prev)) changedCases++;
     newStatuses[cid]=next;
   });
@@ -1867,24 +1925,74 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   // Helper: compute "Steps X-Y" label dynamically from step IDs
   const stepsRange=(arr)=>{if(!arr||arr.length===0)return"No Steps";const ids=arr.map(s=>s.id).sort((a,b)=>a-b);return ids.length===1?"Step "+ids[0]:"Steps "+ids[0]+"-"+ids[ids.length-1];};
   const [tab,setTab]=useState(clientView?"info":"response");
-  const [data,setData]=useState(()=>{
-    const d={...c};
-    // Ensure all current step IDs exist (handles newly added steps from Settings)
-    const fms1Init=initSteps(fms1Steps);
-    d.fms1={...fms1Init,...(d.fms1||{})};
-    if(d.form2Submitted&&d.form2Data&&d.form2Data.banks){
-      if(!d.bankFms2) d.bankFms2=initBankFms2(d.form2Data.banks,fms2Steps);
-      else{
-        const bankCount=(d.form2Data.banks||[]).length;
-        for(let i=0;i<bankCount;i++){
-          const bankInit=initSteps(fms2Steps);
-          d.bankFms2[i]={...bankInit,...(d.bankFms2[i]||{})};
-        }
-      }
-    }
-    return d;
-  });
+  // Ensure all current step IDs exist (handles newly added steps from Settings)
+  const [data,setData]=useState(()=>normalizeCase(c,fms1Steps,fms2Steps));
   const [saved,setSaved]=useState(false);
+
+  // -- AUTO-SAVE + SAFE MERGE ------------------------------------------
+  // baseRef = Firestore ka wo version jisse local `data` bana hai.
+  // data !== baseRef  →  unsaved local changes (auto-save 0.7s me).
+  // Save hamesha Firestore ke LATEST copy ke upar merge hota hai — taaki
+  // My Tasks "Mark Done" / dusre user ka update overwrite na ho.
+  const baseRef=useRef(data);
+  const dataRef=useRef(data); dataRef.current=data;
+  const cRef=useRef(c); cRef.current=c;
+  const lastRemoteRef=useRef(c);
+  const saveTimerRef=useRef(null);
+  const savedFlash=()=>{setSaved(true);setTimeout(()=>setSaved(false),2000);};
+  const commitSave=(opts={})=>{
+    clearTimeout(saveTimerRef.current);saveTimerRef.current=null;
+    const local=opts.local||dataRef.current;
+    const base=baseRef.current;
+    if(local===base&&!opts.force) return null;
+    const latestN=normalizeCase(cRef.current,fms1Steps,fms2Steps);
+    const merged=merge3(base,local,latestN);
+    (opts.replaceKeys||[]).forEach(k=>{if(local[k]===undefined)delete merged[k];else merged[k]=local[k];});
+    baseRef.current=merged;
+    if(opts.local) setData(merged);
+    else setData(d=>d===local?merged:merge3(local,d,merged)); // save ke beech naya edit hua ho to wo bhi rahe
+    onSave(merged);
+    return merged;
+  };
+  const commitSaveRef=useRef(commitSave); commitSaveRef.current=commitSave;
+  const autoSaveOn=canEdit&&!clientView;
+  const autoSaveOnRef=useRef(autoSaveOn); autoSaveOnRef.current=autoSaveOn;
+  // Firestore se naya data (My Tasks Mark Done, dusra user) → page pe turant dikhe,
+  // local unsaved edits safe rahein.
+  useEffect(()=>{
+    if(c===lastRemoteRef.current) return;
+    const prevRemote=lastRemoteRef.current;
+    lastRemoteRef.current=c;
+    const rN=normalizeCase(c,fms1Steps,fms2Steps);
+    if(prevRemote&&c&&prevRemote.id!==c.id){
+      // Dusra project khula — purane project ke pending edits pehle save
+      clearTimeout(saveTimerRef.current);saveTimerRef.current=null;
+      if(autoSaveOnRef.current&&dataRef.current!==baseRef.current) onSave(dataRef.current);
+      baseRef.current=rN;setData(rN);return;
+    }
+    const b=baseRef.current;
+    baseRef.current=rN;
+    setData(d=>merge3(b,d,rN));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[c]);
+  // Step status / date / remark badalte hi auto-save (debounce)
+  useEffect(()=>{
+    clearTimeout(saveTimerRef.current);saveTimerRef.current=null;
+    if(!autoSaveOn||data===baseRef.current) return;
+    saveTimerRef.current=setTimeout(()=>{commitSaveRef.current();savedFlash();},700);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[data]);
+  // Back / page band karne par pending changes flush
+  useEffect(()=>{
+    const onUnload=(e)=>{
+      if(autoSaveOnRef.current&&dataRef.current!==baseRef.current){commitSaveRef.current();e.preventDefault();e.returnValue="";}
+    };
+    window.addEventListener("beforeunload",onUnload);
+    return ()=>{
+      window.removeEventListener("beforeunload",onUnload);
+      if(autoSaveOnRef.current&&dataRef.current!==baseRef.current) commitSaveRef.current();
+    };
+  },[]);
   const [showForm2,setShowForm2]=useState(false);
   const [confirmDel,setConfirmDel]=useState(false);
   const [sheetSyncWarning,setSheetSyncWarning]=useState(""); // FMS1 sheet-sync fail hone par visible banner
@@ -2157,7 +2265,41 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
     sendLogToSheet(entry); // Google Sheet me bhi (Uncheck par Checked row hata deta hai)
     onAddActivityLog&&onAddActivityLog(entry); // App ke andar Timeline tab me dikhane ke liye (Firestore)
   };
-  const handleSave=()=>{onSave(data);setSaved(true);setTimeout(()=>setSaved(false),2000);};
+  const handleSave=()=>{commitSave({force:true});savedFlash();};
+
+  // -- BANK SUBMIT → RUNNING STATUS ------------------------------------
+  // Sirf wahi set hota hai jo khaali hai (manual / sheet-sync status kabhi overwrite nahi).
+  // autoRun marker: Dash Sheet sync me jab tak ye bank kisi sheet me nahi aata, Running bana rahe;
+  // sheet me aate hi sheet master (duplicate status nahi banta).
+  const markBanksRunning=(fromIdx,count)=>{
+    if(!onUpdateProjectStatus||!count) return;
+    try{
+      const cfg=getProjectStatusCfg()||{};
+      const st=(cfg.statuses||{})[data.id]||{};
+      const toArr=(v)=>Array.isArray(v)?v:v?[v]:[];
+      const toVal=(a)=>a.length===1?a[0]:a.length===0?"":a;
+      const pArr=toArr(st.projectStatus);
+      const banksSt={...(st.banks||{})};
+      const hasBankSt=Object.values(banksSt).some(v=>toArr(v).length>0);
+      const today=todayStr();
+      const ar={...(st.autoRun||{}),banks:{...((st.autoRun||{}).banks||{})}};
+      const next={...st};let changed=false;
+      if(hasBankSt||(pArr.length>0&&!pArr.includes("running"))){
+        // Bank-wise mode: purane banks ka status wahi (project status se copy agar bank-wise set nahi tha)
+        if(!hasBankSt) for(let bi=0;bi<fromIdx;bi++) banksSt[bi]=toVal(pArr);
+        for(let bi=fromIdx;bi<fromIdx+count;bi++){
+          if(toArr(banksSt[bi]).length===0){banksSt[bi]="running";ar.banks[bi]=today;changed=true;}
+        }
+        next.banks=banksSt;
+      }else if(pArr.length===0){
+        // Project-level mode: project hi Running (saare banks Running Dash me)
+        next.projectStatus="running";ar.project=today;changed=true;
+      }
+      if(!changed) return;
+      next.autoRun=ar;
+      onUpdateProjectStatus({...cfg,statuses:{...(cfg.statuses||{}),[data.id]:next}});
+    }catch(e){console.error("Bank submit → Running status set failed:",e);}
+  };
 
   // -- Response tab: edit-all-fields mode --
   const [editingResponse,setEditingResponse]=useState(false);
@@ -2216,11 +2358,14 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       const st=(cfg.statuses||{})[data.id];
       if(st&&st.banks){
         const nb={};keep.forEach((oi,ni)=>{if(st.banks[oi]!==undefined&&st.banks[oi]!=="")nb[ni]=st.banks[oi];});
-        onUpdateProjectStatus({...cfg,statuses:{...(cfg.statuses||{}),[data.id]:{...st,banks:nb}}});
+        const nst={...st,banks:nb};
+        // Auto-"Running" marker bhi naye bank index pe shift
+        if(st.autoRun&&st.autoRun.banks){const nar={};keep.forEach((oi,ni)=>{if(st.autoRun.banks[oi])nar[ni]=st.autoRun.banks[oi];});nst.autoRun={...st.autoRun,banks:nar};}
+        onUpdateProjectStatus({...cfg,statuses:{...(cfg.statuses||{}),[data.id]:nst}});
       }
     }
-    setData(updated);
-    onSave(updated);
+    // Latest Firestore copy ke upar merge; bank delete hua ho to bank data local (re-indexed) hi jaye
+    commitSave({local:updated,force:true,replaceKeys:del.length?["form2Data","bankFms2","form2Submitted"]:[]});
     setEditingResponse(false);
     setRespDraft(null);
     setSaved(true);setTimeout(()=>setSaved(false),2000);
@@ -2251,7 +2396,9 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           newBankFms2[prevBanks.length+i]=stepInit;
         });
         const updated={...data,form2Submitted:true,form2Data:{banks:mergedBanks},bankFms2:newBankFms2};
-        setData(updated);onSave(updated);setShowForm2(false);setTab("fms2");
+        commitSave({local:updated,force:true});setShowForm2(false);setTab("fms2");
+        // Bank submit → naye bank(s) Running Dash me (status pehle se set ho to untouched)
+        markBanksRunning(prevBanks.length,form2Data.banks.length);
         const bankPayload = form2Data.banks; // sirf NAYE banks jo abhi submit hue — [{bank,branch,rm,amount}]
         sendToRawDataSheet("RAW_DATA2", {
           timestamp: new Date().toLocaleString("en-IN"),
