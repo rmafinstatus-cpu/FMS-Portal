@@ -7,7 +7,7 @@
 // ══════════════════════════════════════════════════════════════
 import { useState, useRef, useEffect } from "react";
 import { db } from "./firebase";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, setDoc, runTransaction } from "firebase/firestore";
 
 const C = { primary: "#1557A0", amber: "#F59E0B", bg: "#0D2137", border: "#E5E7EB", muted: "#6B7280", text: "#1A2B45" };
 // Web Admin AI Chat (WebAdmin.html) jaisa look
@@ -911,6 +911,48 @@ function userKey() {
   const u = window.__FMS_CURRENT_USER__;
   return "fms_ai_chats_" + (u ? (u.id || u.username || u.email || u.name || "user") : "guest");
 }
+// ── 💬 AI CHAT LIMIT (admin + user; client par nahi) ──────────────────
+// Limit / gap Vercel env se aata hai (GET /api/ai-chat → chatLimit). Har bheja gaya
+// sawal (Send / quick button / Regenerate) = 1 chat. "Continue" (aage likho) free hai.
+// Usage Firestore settings/aiChatUsage me user-wise save — browser/device badalne par bhi same.
+const CHAT_LIMIT_DEFAULT = { user: { limit: 6, gapHours: 2 }, admin: { limit: 6, gapHours: 2 } };
+const USAGE_DOC = ["settings", "aiChatUsage"];
+function usageKey(u) { return String((u && (u.id || u.username || u.email || u.name)) || "guest").replace(/[^A-Za-z0-9_-]/g, "_"); }
+function quotaFor(u, cfg) {
+  if (!u || u.role === "client") return null;
+  const q = (cfg || CHAT_LIMIT_DEFAULT)[u.role === "admin" ? "admin" : "user"] || CHAT_LIMIT_DEFAULT.user;
+  return q.limit > 0 ? q : null; // 0 = koi limit nahi
+}
+// usage {count, blockedUntil} → abhi ki halat
+function usageState(us, q, now) {
+  if (!q) return { limited: false };
+  const u = us || {};
+  const expired = u.blockedUntil && now >= u.blockedUntil;
+  const count = expired ? 0 : (u.count || 0);
+  const blockedUntil = expired ? 0 : (u.blockedUntil || 0);
+  return { limited: true, limit: q.limit, gapHours: q.gapHours, count, left: Math.max(0, q.limit - count), blockedUntil, blocked: !!blockedUntil && now < blockedUntil };
+}
+function nextUsage(us, q, now) {
+  const st = usageState(us, q, now);
+  if (st.blocked) return null;
+  const count = st.count + 1;
+  return { count, lastAt: now, blockedUntil: count >= q.limit ? now + q.gapHours * 3600 * 1000 : 0 };
+}
+function fmtWait(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  const h = Math.floor(m / 60), mm = m % 60;
+  return h ? h + "h " + (mm ? mm + "m" : "") : mm + "m";
+}
+const LS_USAGE = "fms_ai_usage_";
+function loadLocalUsage(k) { try { return JSON.parse(localStorage.getItem(LS_USAGE + k) || "null"); } catch (_) { return null; } }
+function saveLocalUsage(k, v) { try { localStorage.setItem(LS_USAGE + k, JSON.stringify(v)); } catch (_) {} }
+// Do usage me se jo zyada "sakht" ho (block ya zyada count) — Firestore offline ho to bhi bypass na ho
+function stricter(a, b) {
+  if (!a) return b; if (!b) return a;
+  if ((a.blockedUntil || 0) !== (b.blockedUntil || 0)) return (a.blockedUntil || 0) > (b.blockedUntil || 0) ? a : b;
+  return (a.count || 0) >= (b.count || 0) ? a : b;
+}
+
 function loadChats(key) {
   try { const v = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(v) ? v : []; } catch (_) { return []; }
 }
@@ -957,6 +999,10 @@ export default function AIChatWidget() {
   const [cfgDraft, setCfgDraft] = useState({ mode: "gas", gasUrl: "", gasKey: "" });
   const [cfgMsg, setCfgMsg] = useState("");
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 640);
+  const [limCfg, setLimCfg] = useState(null);       // Vercel env: {user:{limit,gapHours}, admin:{...}}
+  const [usageAll, setUsageAll] = useState({});     // Firestore settings/aiChatUsage
+  const [limMsg, setLimMsg] = useState("");
+  const [, setNowTick] = useState(0);
   const scrollRef = useRef(null);
   const abortRef = useRef(null);
   const taRef = useRef(null);
@@ -996,9 +1042,25 @@ export default function AIChatWidget() {
     subscribeReportCaches(!!(u && u.role === "client"));
   }, [open]);
   useEffect(() => {
-    if (!open || models.length) return;
-    fetch("/api/ai-chat").then((r) => r.json()).then((d) => { if (d && Array.isArray(d.models)) setModels(d.models); }).catch(() => {});
-  }, [open, models.length]);
+    if (!open || (models.length && limCfg)) return;
+    fetch("/api/ai-chat").then((r) => r.json()).then((d) => {
+      if (d && Array.isArray(d.models)) setModels(d.models);
+      setLimCfg((d && d.chatLimit) || CHAT_LIMIT_DEFAULT);
+    }).catch(() => { setLimCfg((p) => p || CHAT_LIMIT_DEFAULT); });
+  }, [open, models.length, limCfg]);
+  // 💬 Chat usage (user-wise) — live
+  useEffect(() => {
+    if (!signedIn) return;
+    let un = () => {};
+    try { un = onSnapshot(doc(db, USAGE_DOC[0], USAGE_DOC[1]), (snap) => setUsageAll(snap.exists() ? snap.data() : {}), () => {}); } catch (_) {}
+    return () => un();
+  }, [signedIn]);
+  // Countdown refresh (har 30s) jab chat khula ho
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setNowTick((n) => n + 1), 30000);
+    return () => clearInterval(t);
+  }, [open]);
   useEffect(() => { try { localStorage.setItem("fms_ai_model", model || ""); } catch (_) {} }, [model]);
 
   const active = chats.find((c) => c.id === activeId) || null;
@@ -1031,6 +1093,39 @@ export default function AIChatWidget() {
   const curUser = () => window.__FMS_CURRENT_USER__ || null;
   const isClientUser = () => { const u = curUser(); return !!(u && u.role === "client"); };
   const useGas = () => !isClientUser() && aiCfg && aiCfg.mode !== "vercel" && !!(aiCfg.gasUrl || "").trim() && !!(aiCfg.gasKey || "").trim();
+  // 💬 Limit state + consume (1 sawal = 1 chat)
+  const myUsage = () => { const u = curUser(); const k = usageKey(u); return stricter(usageAll[k], loadLocalUsage(k)); };
+  const limState = () => usageState(myUsage(), quotaFor(curUser(), limCfg || CHAT_LIMIT_DEFAULT), Date.now());
+  const limitText = (st) => "⏳ Aapki " + st.limit + " chat ki limit puri ho gayi. " + fmtWait(st.blockedUntil - Date.now()) + " baad dobara chat kar sakte hain.";
+  async function consumeChat() {
+    const u = curUser();
+    const q = quotaFor(u, limCfg || CHAT_LIMIT_DEFAULT);
+    if (!q) return true;
+    const k = usageKey(u);
+    const now = Date.now();
+    const local = loadLocalUsage(k);
+    try {
+      const next = await runTransaction(db, async (tx) => {
+        const ref = doc(db, USAGE_DOC[0], USAGE_DOC[1]);
+        const snap = await tx.get(ref);
+        const cur = stricter(((snap.exists() ? snap.data() : {}) || {})[k], local);
+        const n = nextUsage(cur, q, now);
+        if (!n) return null;
+        tx.set(ref, { [k]: { ...n, name: (u && (u.name || u.username)) || "", role: (u && u.role) || "" } }, { merge: true });
+        return n;
+      });
+      if (!next) return false;
+      saveLocalUsage(k, next);
+      return true;
+    } catch (_) {
+      // Firestore na mile (offline) → local usage se hi check
+      const n = nextUsage(stricter(usageAll[k], local), q, now);
+      if (!n) return false;
+      saveLocalUsage(k, n);
+      return true;
+    }
+  }
+
   const CONT_PROMPT = "Tumhara jawab beech me kat gaya. Bilkul wahin se aage likho jahan ruka tha — kuch repeat mat karo, koi intro mat do. Code block khula tha to usi ko continue karo.";
   const isContText = (t) => /^\s*(continue|cont|aage|aage likho|age likho|aur likho|next|baaki|baki|▶ continue)\s*\.?\s*$/i.test(t || "");
 
@@ -1158,8 +1253,16 @@ export default function AIChatWidget() {
     if (isContText(text) && active && active.msgs.length && active.msgs[active.msgs.length - 1].role === "assistant") {
       setInput(""); cont(); return;
     }
+    if (limState().blocked) { setLimMsg(limitText(limState())); return; }
     setInput("");
     if (taRef.current) taRef.current.style.height = "44px";
+    setBusy(true); setLimMsg("");
+    consumeChat().then((ok) => {
+      if (!ok) { setBusy(false); setInput(text); setLimMsg(limitText(limState())); return; }
+      startSend(text, displayLabel);
+    });
+  }
+  function startSend(text, displayLabel) {
     let chatId = activeId;
     let base = msgs;
     if (!active) {
@@ -1179,7 +1282,13 @@ export default function AIChatWidget() {
     while (ms.length && ms[ms.length - 1].role === "assistant") ms.pop();
     const lastUser = [...ms].reverse().find((m) => m.role === "user");
     if (!lastUser) return;
-    runAssistant(active.id, ms, lastUser.content);
+    if (limState().blocked) { setLimMsg(limitText(limState())); return; }
+    const id = active.id;
+    setBusy(true); setLimMsg("");
+    consumeChat().then((ok) => {
+      if (!ok) { setBusy(false); setLimMsg(limitText(limState())); return; }
+      runAssistant(id, ms, lastUser.content);
+    });
   }
   function cont() {
     if (busy || !active) return;
@@ -1384,6 +1493,16 @@ export default function AIChatWidget() {
               {/* Composer — Web Admin jaisa (chips + textarea + ➤) */}
               <div style={{ background: WA.bg, borderTop: "1px solid " + WA.line, padding: isFull ? "8px 16px 10px" : "8px 12px", fontFamily: WA.font }}>
                 <div style={{ maxWidth: isFull ? 900 : "none", margin: "0 auto", display: "flex", flexDirection: "column" }}>
+                  {(() => {
+                    const st = limState();
+                    if (!st.limited) return null;
+                    return (
+                      <div style={{ fontSize: 12, margin: "2px 2px 4px", color: st.blocked ? "#B45309" : WA.muted, fontWeight: st.blocked ? 700 : 500 }}>
+                        {st.blocked ? limitText(st) : "💬 " + st.left + "/" + st.limit + " chats left" + (st.left === 0 ? "" : " · limit ke baad " + st.gapHours + " ghante ka gap")}
+                        {limMsg && !st.blocked ? <span style={{ color: "#B45309", fontWeight: 700 }}> · {limMsg}</span> : null}
+                      </div>
+                    );
+                  })()}
                   {isClientUser() ? (
                     // Client: sirf 4 buttons — typing ka option nahi
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
@@ -1412,7 +1531,8 @@ export default function AIChatWidget() {
                     <textarea
                       ref={taRef}
                       value={input}
-                      placeholder="Provide the overall status summary for today."
+                      placeholder={limState().blocked ? "Chat limit reached — please wait…" : "Provide the overall status summary for today."}
+                      disabled={limState().blocked}
                       onChange={autoGrow}
                       onKeyDown={onKeyDown}
                       rows={1}
@@ -1421,7 +1541,7 @@ export default function AIChatWidget() {
                     {busy ? (
                       <button onClick={stop} title="Stop" style={{ display: "inline-flex", alignItems: "center", gap: 6, border: 0, borderRadius: 10, padding: "9px 14px", background: "#c0392b", color: "#fff", fontWeight: 600, fontSize: 14, cursor: "pointer", fontFamily: "inherit" }}>■</button>
                     ) : (
-                      <button onClick={() => send()} disabled={!input.trim()} title="Send" style={{ display: "inline-flex", alignItems: "center", gap: 6, border: 0, borderRadius: 10, padding: "9px 14px", background: WA.brand, color: WA.brandInk, fontWeight: 600, fontSize: 14, cursor: input.trim() ? "pointer" : "not-allowed", opacity: input.trim() ? 1 : 0.6, fontFamily: "inherit" }}>➤</button>
+                      <button onClick={() => send()} disabled={!input.trim() || limState().blocked} title="Send" style={{ display: "inline-flex", alignItems: "center", gap: 6, border: 0, borderRadius: 10, padding: "9px 14px", background: WA.brand, color: WA.brandInk, fontWeight: 600, fontSize: 14, cursor: input.trim() ? "pointer" : "not-allowed", opacity: input.trim() ? 1 : 0.6, fontFamily: "inherit" }}>➤</button>
                     )}
                   </div>
                   )}
