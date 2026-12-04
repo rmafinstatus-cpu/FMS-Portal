@@ -168,12 +168,31 @@ async function buildSystemMessage(messages, context, scope) {
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+// 💬 AI Chat limit — Vercel env se (redeploy ke baad lagu):
+//   AI_CHAT_LIMIT=6          → itne sawal (0 = koi limit nahi)
+//   AI_CHAT_GAP_HOURS=2      → limit puri hone ke baad itne ghante ka gap
+//   AI_CHAT_LIMIT_ADMIN / AI_CHAT_GAP_HOURS_ADMIN → (optional) admin ke liye alag; na ho to upar wale hi
+function envNum(name, def) {
+  const v = process.env[name];
+  if (v == null || String(v).trim() === '') return def;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : def;
+}
+function getChatLimit() {
+  const limit = envNum('AI_CHAT_LIMIT', 6);
+  const gapHours = envNum('AI_CHAT_GAP_HOURS', 2);
+  return {
+    user: { limit, gapHours },
+    admin: { limit: envNum('AI_CHAT_LIMIT_ADMIN', limit), gapHours: envNum('AI_CHAT_GAP_HOURS_ADMIN', gapHours) },
+  };
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method === 'GET') return res.status(200).json({ models: getModels() });
+  if (req.method === 'GET') return res.status(200).json({ models: getModels(), chatLimit: getChatLimit() });
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
 
   try {
