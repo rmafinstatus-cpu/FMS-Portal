@@ -9249,6 +9249,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
   const [stSel,setStSel]=useState("Completed"); // Mark Done popup ka Status dropdown (default Completed)
   const [busyKey,setBusyKey]=useState("");
   const [openSubs,setOpenSubs]=useState({}); // kis task ka sub-step checklist khula hai
+  const [openProj,setOpenProj]=useState({}); // kaunsa project khula hai (pehle sirf project list dikhti hai)
   const [toast,setToast]=useState(null);
   const showToast=(msg,ok=true)=>{setToast({msg,ok});setTimeout(()=>setToast(null),3500);};
   const uname=currentUser?.name||currentUser?.username||"User";
@@ -9495,16 +9496,23 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
           <div style={{fontSize:15,fontWeight:800,color:C.text,marginTop:12}}>{q||stageF?"No matching tasks":"All caught up!"}</div>
           <div style={{fontSize:13,color:C.muted,marginTop:4}}>{q||stageF?"Try a different filter.":"No pending steps in your linked projects."}</div>
         </div>
-      ):groups.map(g=>(
+      ):groups.map(g=>{const pOpen=!!openProj[g.c.id]||!!q.trim();return(
         <div key={g.c.id} style={{background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",marginBottom:14,overflow:"hidden",border:"1px solid #E3EAF4"}}>
-          <div style={{padding:isMob?"11px 14px":"12px 18px",background:"linear-gradient(135deg,#F4F8FE,#fff)",borderBottom:"1px solid #E3EAF4",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
+          <div onClick={()=>setOpenProj(p=>({...p,[g.c.id]:!p[g.c.id]}))} title={pOpen?"Tasks band karein":"Is project ke pending tasks dekhein"}
+            style={{padding:isMob?"11px 14px":"12px 18px",background:"linear-gradient(135deg,#F4F8FE,#fff)",borderBottom:pOpen?"1px solid #E3EAF4":"none",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,cursor:"pointer",userSelect:"none"}}>
+            <div style={{display:"flex",alignItems:"center",gap:10,minWidth:0}}>
+            <span style={{fontSize:12,color:C.primary,fontWeight:800,width:14,flexShrink:0,transition:"transform .15s",transform:pOpen?"rotate(90deg)":"none"}}>▶</span>
             <div style={{minWidth:0}}>
               <div style={{fontSize:14,fontWeight:800,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{g.c.clientName||g.c.id}</div>
               <div style={{fontSize:11,color:C.muted,fontFamily:"monospace",marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{g.c.clientJobCode||g.c.id}{g.c.projectName?" · "+g.c.projectName:""}</div>
             </div>
-            <button onClick={()=>onOpenCase(g.c.id)} style={{...btn("outline"),padding:"6px 12px",fontSize:12,flexShrink:0}}><Ic n="eye" s={13} c={C.text}/>{!isMob&&" Open Project"}</button>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
+              <span style={{fontSize:11,fontWeight:800,color:"#B45309",background:"#FEF3C7",border:"1px solid #FCD34D",borderRadius:20,padding:"3px 10px",whiteSpace:"nowrap"}}>{g.items.length} pending</span>
+              <button onClick={(e)=>{e.stopPropagation();onOpenCase(g.c.id);}} style={{...btn("outline"),padding:"6px 12px",fontSize:12,flexShrink:0}}><Ic n="eye" s={13} c={C.text}/>{!isMob&&" Open Project"}</button>
+            </div>
           </div>
-          {g.items.map(t=>{
+          {pOpen&&g.items.map(t=>{
             const subs=t.step.subSteps||[];const sd=t.d.subStepsDone||{};
             const subDone=subs.filter(ss=>isSubStepOn(sd[ss.id])).length;
             const stColor=t.stage==="FMS1"?C.warning:"#6366F1";
@@ -9565,7 +9573,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
             );
           })}
         </div>
-      ))}
+      );})}
 
       {/* Confirm modal */}
       {confirm&&(
