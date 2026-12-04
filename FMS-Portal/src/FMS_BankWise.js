@@ -9270,8 +9270,17 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
     onAddActivityLog&&onAddActivityLog(entry);
   };
 
+  // Sab sub-steps tick hone ke baad hi Mark Done (latest Firestore copy se check)
+  const subsLeftOf=(t)=>{
+    const subs=t.step.subSteps||[];if(!subs.length) return 0;
+    const lc=(cases||[]).find(x=>x.id===t.c.id)||t.c;
+    const d=t.stage==="FMS1"?((lc.fms1||{})[t.step.id]||{}):(((lc.bankFms2||{})[t.bankIdx]||{})[t.step.id]||{});
+    const sd=d.subStepsDone||{};
+    return subs.filter(ss=>!isSubStepOn(sd[ss.id])).length;
+  };
   const markDone=async(t,rmk)=>{
     if(!canEdit){showToast("You have view-only access. Contact Admin.",false);return;}
+    {const _left=subsLeftOf(t);if(_left>0){showToast(_left+" sub-step"+(_left!==1?"s":"")+" abhi baaki hain — sab tick karke hi Mark Done karein.",false);setConfirm(null);return;}}
     setBusyKey(t.key);
     try{
       const c=t.c;const today=todayStr();const stepId=t.step.id;
@@ -9486,10 +9495,18 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                     )}
                   </div>
                 </div>
-                <button disabled={!canEdit||busy} onClick={()=>{setConfirm(t);setRemark(t.d.remarks||"");}}
-                  style={{...btn("success"),padding:"8px 16px",fontSize:12,flexShrink:0,opacity:(!canEdit||busy)?0.5:1,cursor:(!canEdit||busy)?"not-allowed":"pointer",width:isMob?"100%":"auto",justifyContent:"center"}}>
-                  <Ic n="check" s={14} c="#fff"/>{busy?"Saving…":"Mark Done"}
-                </button>
+                {(()=>{
+                  const subsLeft=subs.length-subDone; // sub-steps baaki → button grey + disabled
+                  const blocked=subsLeft>0;
+                  const off=!canEdit||busy||blocked;
+                  return(
+                    <button disabled={off} onClick={()=>{if(off)return;setConfirm(t);setRemark(t.d.remarks||"");}}
+                      title={blocked?"Pehle sabhi "+subs.length+" sub-steps tick karein ("+subsLeft+" baaki)":"Mark Done"}
+                      style={{...btn("success"),...(blocked?{background:"#CBD5E1",color:"#475569",boxShadow:"none"}:{}),padding:"8px 16px",fontSize:12,flexShrink:0,opacity:(!canEdit||busy)?0.5:1,cursor:off?"not-allowed":"pointer",width:isMob?"100%":"auto",justifyContent:"center"}}>
+                      <Ic n="check" s={14} c={blocked?"#475569":"#fff"}/>{busy?"Saving…":(blocked?"Mark Done ("+subsLeft+" left)":"Mark Done")}
+                    </button>
+                  );
+                })()}
               </div>
             );
           })}
@@ -9513,7 +9530,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
             <div style={{fontSize:11,color:C.muted,marginTop:8}}>Done by <strong>{uname}</strong> · {todayStr()} · Step will be locked after completion.</div>
             <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:16}}>
               <button style={btn("outline")} disabled={!!busyKey} onClick={()=>setConfirm(null)}>Cancel</button>
-              <button style={{...btn("success"),opacity:busyKey?0.6:1}} disabled={!!busyKey} onClick={()=>markDone(confirm,remark)}><Ic n="check" s={14} c="#fff"/>{busyKey?"Saving…":"Mark Done"}</button>
+              <button style={{...btn("success"),opacity:(busyKey||subsLeftOf(confirm)>0)?0.6:1}} disabled={!!busyKey||subsLeftOf(confirm)>0} onClick={()=>markDone(confirm,remark)}><Ic n="check" s={14} c="#fff"/>{busyKey?"Saving…":"Mark Done"}</button>
             </div>
           </div>
         </div>
