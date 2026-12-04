@@ -1967,91 +1967,156 @@ function DocUploadBtn({code,header,bankLabel,canUpload,uploader,compact}){
 
 // -- ADMIN: DOCUMENT UPLOAD PAGE (Google Form "Report Upload Form" jaisa) --
 function DocUploadPage({cases,currentUser}){
+  const bp=useBreakpoint();const isMob=bp==="mobile";
   const types=useDocTypes();
   const [typesErr,setTypesErr]=useState("");
+  const [typesLoading,setTypesLoading]=useState(!types.length);
   const [tList,setTList]=useState(types);
-  useEffect(()=>{if(types.length)setTList(types);},[types]);
+  useEffect(()=>{if(types.length){setTList(types);setTypesLoading(false);}},[types]);
   const [code,setCode]=useState("");
   const [bank,setBank]=useState("");
   const [header,setHeader]=useState("");
   const [file,setFile]=useState(null);
+  const [drag,setDrag]=useState(false);
   const [busy,setBusy]=useState(false);
   const [log,setLog]=useState([]);
   const fileRef=useRef(null);
   const rl=useRlCache();
   const opts=useMemo(()=>(cases||[]).filter(c=>(c.clientJobCode||"").trim()).map(c=>({code:c.clientJobCode.trim(),name:c.clientName||"",c}))
-    .sort((a,b)=>a.code.localeCompare(b.code)),[cases]);
+    .sort((x,y)=>x.code.localeCompare(y.code)),[cases]);
   const selCase=(opts.find(o=>o.code===code)||{}).c;
-  const banks=(selCase&&selCase.form2Data&&selCase.form2Data.banks)||[];
-  const bankOpts=banks.map(b=>(b.bank||"")+(b.branch?(" – "+b.branch):"")).filter(Boolean);
-  const reload=async()=>{setTypesErr("");try{setTList(await getDocUploadTypes(true));}catch(e){setTypesErr(e.message);}};
-  useEffect(()=>{if(!types.length&&getSheetWebhookUrl())getDocUploadTypes().then(setTList).catch(e=>setTypesErr(e.message));},[types.length]);
+  const existing=code?((((rl&&rl.byCode)||{})[_rlCodeKey(code)])||[]):[];
+  // Bank dropdown: project ke Form 2 banks + is project ke pehle upload hue docs ke bank naam
+  const bankOpts=useMemo(()=>{
+    const out=[];const seen=new Set();
+    const add=(b)=>{const k=_dsAlnum(b);if(b&&k&&!seen.has(k)){seen.add(k);out.push(b);}};
+    ((selCase&&selCase.form2Data&&selCase.form2Data.banks)||[]).forEach(b=>add(((b.bank||"")+(b.branch?(" – "+b.branch):"")).trim()));
+    existing.forEach(x=>add(String(x.bank||"").trim()));
+    return out;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[selCase,code,rl]);
+  // Ek hi bank ho to apne aap select
+  useEffect(()=>{setBank(bankOpts.length===1?bankOpts[0]:"");},[code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadTypes=async(force)=>{setTypesErr("");setTypesLoading(true);try{setTList(await getDocUploadTypes(force));}catch(e){setTypesErr(e.message);}finally{setTypesLoading(false);}};
+  useEffect(()=>{if(!types.length){if(getSheetWebhookUrl())loadTypes(false);else{setTypesLoading(false);setTypesErr("Sheet Webhook URL is not set (Admin → Sheet Webhook).");}}},[]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickFile=(f)=>{if(!f)return;if(f.size>DOC_MAX_MB*1024*1024){alert("File is larger than "+DOC_MAX_MB+" MB.");return;}setFile(f);};
+  const clearFile=()=>{setFile(null);if(fileRef.current)fileRef.current.value="";};
+  const ready=!!code&&!!header&&!!file&&!busy;
   const submit=async()=>{
-    if(!code){alert("Select a Client Job Code.");return;}
-    if(!header){alert("Select a document type.");return;}
-    if(!file){alert("Choose a file.");return;}
+    if(!ready) return;
     setBusy(true);
     try{
       const r=await uploadDocToSheet({file,code,header,bankLabel:bank,uploader:currentUser?.name||currentUser?.username||""});
       setLog(l=>[{ok:true,code,doc:_docLabel(header),bank,name:file.name,url:r.url,at:r.timestamp||new Date().toLocaleString("en-IN")},...l]);
-      setFile(null);if(fileRef.current)fileRef.current.value="";
+      clearFile();
     }catch(e){setLog(l=>[{ok:false,code,doc:_docLabel(header),bank,name:file.name,err:e.message,at:new Date().toLocaleString("en-IN")},...l]);}
     finally{setBusy(false);}
   };
-  const existing=code?((((rl&&rl.byCode)||{})[_rlCodeKey(code)])||[]):[];
-  const card={background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",border:"1px solid #E3EAF4",padding:20,marginBottom:16};
+  const fmtSize=(n)=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+  const card={background:"#fff",borderRadius:16,boxShadow:"0 4px 24px rgba(13,33,55,0.08)",border:"1px solid #E3EAF4",overflow:"hidden",marginBottom:18};
+  const fLbl={fontSize:11,fontWeight:700,color:"#475569",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:6,display:"flex",alignItems:"center",gap:6};
+  const num=(n,done)=>(<span style={{width:18,height:18,borderRadius:"50%",background:done?"#16A34A":"#E0E7FF",color:done?"#fff":"#3730A3",fontSize:10,fontWeight:800,display:"inline-flex",alignItems:"center",justifyContent:"center"}}>{done?"✓":n}</span>);
+  const fSel={...sel,height:42,borderRadius:10,fontSize:13};
   return(
-    <div style={{maxWidth:760}}>
+    <div style={{maxWidth:720,margin:"0 auto",padding:isMob?"4px 0 24px":"12px 0 32px"}}>
       <div style={card}>
-        <div style={{fontSize:16,fontWeight:800,color:C.text}}>Document Upload</div>
-        <div style={{fontSize:12,color:C.muted,marginTop:4,marginBottom:16}}>File Drive ke report folder me save hogi aur link "Report Upload Form" sheet me nayi row me aayega (Google Form jaisa).</div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-          <div style={{gridColumn:"1 / -1"}}><label style={lbl}>Client Job Code *</label>
-            <select style={sel} value={code} onChange={e=>{setCode(e.target.value);setBank("");}}>
-              <option value="">— Select project —</option>
-              {opts.map(o=><option key={o.code} value={o.code}>{o.code}{o.name?" — "+o.name:""}</option>)}
-            </select>
-          </div>
-          <div><label style={lbl}>Document Type *</label>
-            <select style={sel} value={header} onChange={e=>setHeader(e.target.value)}>
-              <option value="">— Select —</option>
-              {tList.map(h=><option key={h} value={h}>{_docLabel(h)}</option>)}
-            </select>
-          </div>
-          <div><label style={lbl}>Bank Name and Branch Name</label>
-            <select style={sel} value={bank} onChange={e=>setBank(e.target.value)} disabled={!bankOpts.length}>
-              <option value="">{bankOpts.length?"— (optional) —":"No bank (Form 2 not submitted)"}</option>
-              {bankOpts.map(b=><option key={b} value={b}>{b}</option>)}
-            </select>
-          </div>
-          <div style={{gridColumn:"1 / -1"}}><label style={lbl}>File * (max {DOC_MAX_MB} MB)</label>
-            <input ref={fileRef} type="file" onChange={e=>setFile((e.target.files&&e.target.files[0])||null)} style={{...inp,padding:"8px"}}/>
+        {/* Header */}
+        <div style={{padding:isMob?"18px 18px":"22px 28px",background:"linear-gradient(135deg,#0D2137 0%,#1557A0 100%)",color:"#fff",display:"flex",alignItems:"center",gap:14}}>
+          <div style={{width:46,height:46,borderRadius:12,background:"rgba(255,255,255,0.14)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="upload" s={22} c="#fff"/></div>
+          <div style={{minWidth:0}}>
+            <div style={{fontSize:18,fontWeight:800,letterSpacing:"0.2px"}}>Document Upload</div>
+            <div style={{fontSize:12,opacity:0.8,marginTop:3}}>Upload project reports — saved to Drive and recorded in the Report Upload Form sheet.</div>
           </div>
         </div>
-        {typesErr&&<div style={{fontSize:12,color:"#B91C1C",marginTop:10}}>⚠ {typesErr}</div>}
-        <div style={{display:"flex",gap:10,marginTop:16,alignItems:"center"}}>
-          <button style={{...btn("primary"),opacity:busy?0.6:1}} disabled={busy} onClick={submit}><Ic n="upload" s={14} c="#fff"/>{busy?" Uploading…":" Upload"}</button>
-          <button style={btn("outline")} disabled={busy} onClick={reload} title="Report Upload Form ke headers dobara padho">↻ Refresh document types</button>
+        {/* Body */}
+        <div style={{padding:isMob?"18px":"24px 28px"}}>
+          <div style={{marginBottom:18}}>
+            <div style={fLbl}>{num(1,!!code)} Client Job Code <span style={{color:"#DC2626"}}>*</span></div>
+            <select style={fSel} value={code} onChange={e=>setCode(e.target.value)}>
+              <option value="">Select project ({opts.length})</option>
+              {opts.map(o=><option key={o.code} value={o.code}>{o.code}{o.name?"  —  "+o.name:""}</option>)}
+            </select>
+            {selCase&&<div style={{fontSize:12,color:C.muted,marginTop:6}}>{selCase.clientName||""}{selCase.projectName?" · "+selCase.projectName:""}</div>}
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:isMob?"1fr":"1fr 1fr",gap:16,marginBottom:18}}>
+            <div>
+              <div style={fLbl}>{num(2,!!bank)} Bank Name and Branch Name</div>
+              <select style={{...fSel,opacity:code?1:0.6}} value={bank} onChange={e=>setBank(e.target.value)} disabled={!code}>
+                <option value="">{!code?"Select project first":bankOpts.length?"Select bank (optional)":"No bank for this project"}</option>
+                {bankOpts.map(b=><option key={b} value={b}>{b}</option>)}
+              </select>
+            </div>
+            <div>
+              <div style={fLbl}>{num(3,!!header)} Document Type <span style={{color:"#DC2626"}}>*</span></div>
+              <select style={fSel} value={header} onChange={e=>setHeader(e.target.value)} disabled={typesLoading}>
+                <option value="">{typesLoading?"Loading…":tList.length?"Select document":"No document types"}</option>
+                {tList.map(h=><option key={h} value={h}>{_docLabel(h)}</option>)}
+              </select>
+            </div>
+          </div>
+          <div style={fLbl}>{num(4,!!file)} File <span style={{color:"#DC2626"}}>*</span><span style={{marginLeft:"auto",textTransform:"none",letterSpacing:0,fontWeight:500,color:C.muted}}>Max {DOC_MAX_MB} MB</span></div>
+          <input ref={fileRef} type="file" style={{display:"none"}} onChange={e=>pickFile(e.target.files&&e.target.files[0])}/>
+          {!file?(
+            <div onClick={()=>fileRef.current&&fileRef.current.click()}
+              onDragOver={e=>{e.preventDefault();setDrag(true);}} onDragLeave={()=>setDrag(false)}
+              onDrop={e=>{e.preventDefault();setDrag(false);pickFile(e.dataTransfer.files&&e.dataTransfer.files[0]);}}
+              style={{border:"2px dashed "+(drag?"#1557A0":"#CBD5E1"),background:drag?"#EFF6FF":"#F8FAFC",borderRadius:12,padding:"26px 16px",textAlign:"center",cursor:"pointer",transition:"all .15s"}}>
+              <div style={{width:42,height:42,borderRadius:"50%",background:"#E0ECFB",display:"inline-flex",alignItems:"center",justifyContent:"center"}}><Ic n="upload" s={20} c="#1557A0"/></div>
+              <div style={{fontSize:13,fontWeight:700,color:C.text,marginTop:8}}>Click to choose a file <span style={{fontWeight:500,color:C.muted}}>or drag & drop here</span></div>
+              <div style={{fontSize:11,color:C.muted,marginTop:3}}>PDF, image, Word, Excel — any format</div>
+            </div>
+          ):(
+            <div style={{display:"flex",alignItems:"center",gap:12,border:"1px solid #BFDBFE",background:"#F0F7FF",borderRadius:12,padding:"12px 14px"}}>
+              <div style={{width:38,height:38,borderRadius:9,background:"#1557A0",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,flexShrink:0}}>{(file.name.split(".").pop()||"FILE").slice(0,4).toUpperCase()}</div>
+              <div style={{minWidth:0,flex:1}}>
+                <div style={{fontSize:13,fontWeight:700,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{file.name}</div>
+                <div style={{fontSize:11,color:C.muted}}>{fmtSize(file.size)}</div>
+              </div>
+              <button type="button" onClick={clearFile} disabled={busy} style={{...btn("outline"),padding:"5px 10px",fontSize:12}}>Remove</button>
+            </div>
+          )}
+          {typesErr&&<div style={{fontSize:12,color:"#B91C1C",background:"#FEF2F2",border:"1px solid #FECACA",borderRadius:9,padding:"8px 12px",marginTop:14}}>⚠ {typesErr}</div>}
+        </div>
+        {/* Footer */}
+        <div style={{padding:isMob?"14px 18px":"16px 28px",borderTop:"1px solid #EEF2F7",background:"#FAFBFD",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+          <button type="button" style={{...btn("outline"),fontSize:12}} disabled={busy||typesLoading} onClick={()=>loadTypes(true)} title="Re-read the Report Upload Form headers">↻ Refresh types</button>
+          <div style={{flex:1}}/>
+          <button type="button" onClick={submit} disabled={!ready}
+            style={{...btn("primary"),padding:"10px 26px",fontSize:14,opacity:ready?1:0.5,cursor:ready?"pointer":"not-allowed",minWidth:isMob?"100%":160,justifyContent:"center"}}>
+            <Ic n="upload" s={15} c="#fff"/>{busy?" Uploading…":" Upload Document"}
+          </button>
         </div>
       </div>
-      {code&&<div style={card}>
-        <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:8}}>Uploaded documents — {code}</div>
-        {existing.length?existing.map((x,i)=>(
-          <div key={x.url+i} style={{fontSize:12,padding:"5px 0",borderBottom:"1px solid #F1F4F9"}}>
-            <a href={x.url} target="_blank" rel="noopener noreferrer" style={{color:C.primary,fontWeight:700,textDecoration:"none"}}>📄 {x.type}</a>
-            {x.bank?<span style={{color:C.muted}}> · {x.bank}</span>:null}{x.date?<span style={{color:C.muted}}> · {x.date}</span>:null}
-          </div>
-        )):<div style={{fontSize:12,color:C.muted}}>No documents yet (or report links not synced).</div>}
-      </div>}
+
       {log.length>0&&<div style={card}>
-        <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:8}}>This session</div>
+        <div style={{padding:"14px 22px",borderBottom:"1px solid #EEF2F7",fontSize:13,fontWeight:800,color:C.text}}>Uploaded in this session</div>
         {log.map((x,i)=>(
-          <div key={i} style={{fontSize:12,padding:"5px 0",borderBottom:"1px solid #F1F4F9",color:x.ok?C.text:"#B91C1C"}}>
-            {x.ok?"✓":"⚠"} {x.code} · {x.doc}{x.bank?" · "+x.bank:""} · {x.name}
-            {x.ok?<> · <a href={x.url} target="_blank" rel="noopener noreferrer" style={{color:C.primary}}>Open</a></>:<> — {x.err}</>}
-            <span style={{color:C.muted}}> · {x.at}</span>
+          <div key={i} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 22px",borderBottom:"1px solid #F4F6FA",fontSize:12}}>
+            <span style={{width:22,height:22,borderRadius:"50%",background:x.ok?"#DCFCE7":"#FEE2E2",color:x.ok?"#166534":"#B91C1C",display:"inline-flex",alignItems:"center",justifyContent:"center",fontWeight:800,flexShrink:0}}>{x.ok?"✓":"!"}</span>
+            <div style={{minWidth:0,flex:1}}>
+              <div style={{fontWeight:700,color:C.text}}>{x.doc} · {x.code}{x.bank?" · "+x.bank:""}</div>
+              <div style={{color:x.ok?C.muted:"#B91C1C",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{x.name} · {x.at}{x.ok?"":" — "+x.err}</div>
+            </div>
+            {x.ok&&<a href={x.url} target="_blank" rel="noopener noreferrer" style={{...btn("outline"),padding:"5px 12px",fontSize:12,textDecoration:"none"}}>Open</a>}
           </div>
         ))}
+      </div>}
+
+      {code&&<div style={card}>
+        <div style={{padding:"14px 22px",borderBottom:"1px solid #EEF2F7",display:"flex",alignItems:"center",gap:8}}>
+          <span style={{fontSize:13,fontWeight:800,color:C.text}}>Documents on file</span>
+          <span style={{fontSize:11,fontWeight:700,color:"#1557A0",background:"#EFF6FF",borderRadius:20,padding:"2px 9px"}}>{existing.length}</span>
+          <span style={{marginLeft:"auto",fontSize:11,color:C.muted,fontFamily:"monospace"}}>{code}</span>
+        </div>
+        {existing.length?existing.map((x,i)=>(
+          <a key={x.url+i} href={x.url} target="_blank" rel="noopener noreferrer"
+            style={{display:"flex",alignItems:"center",gap:10,padding:"10px 22px",borderBottom:"1px solid #F4F6FA",fontSize:12,textDecoration:"none",color:C.text}}>
+            <span style={{fontSize:16}}>📄</span>
+            <span style={{fontWeight:700,color:C.primary}}>{x.type}</span>
+            {x.bank?<span style={{color:C.muted}}>· {x.bank}</span>:null}
+            <span style={{marginLeft:"auto",color:C.muted}}>{x.date||""}</span>
+          </a>
+        )):<div style={{padding:"16px 22px",fontSize:12,color:C.muted}}>No documents uploaded for this project yet.</div>}
       </div>}
     </div>
   );
