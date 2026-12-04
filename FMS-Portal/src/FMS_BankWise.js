@@ -9246,6 +9246,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
   const [q,setQ]=useState("");
   const [confirm,setConfirm]=useState(null); // task jo mark done ho raha hai
   const [remark,setRemark]=useState("");
+  const [stSel,setStSel]=useState("Completed"); // Mark Done popup ka Status dropdown (default Completed)
   const [busyKey,setBusyKey]=useState("");
   const [openSubs,setOpenSubs]=useState({}); // kis task ka sub-step checklist khula hai
   const [toast,setToast]=useState(null);
@@ -9357,6 +9358,58 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
       showToast("Save failed: "+(e&&e.message?e.message:"try again"),false);
     }finally{
       setBusyKey("");setConfirm(null);setRemark("");
+    }
+  };
+
+  // Status dropdown (Completed ke alawa) — bilkul project ke andar wale dropdown jaisa:
+  // sirf status (+ remark) badalta hai; lock / next-step planned date NAHI lagti.
+  // FMS2: "All banks" step ho to baaki banks me bhi (drop / locked banks skip) + sheet sync
+  // (Pending ka sheet me koi value nahi, uska sync skip). FMS1: sheet sync sirf Completed pe hota hai.
+  const setStepStatus=async(t,newSt,rmk)=>{
+    if(!canEdit){showToast("You have view-only access. Contact Admin.",false);return;}
+    setBusyKey(t.key);
+    try{
+      const c=(cases||[]).find(x=>x.id===t.c.id)||t.c; // latest copy
+      const stepId=t.step.id;
+      const rem=(rmk&&rmk.trim())?rmk.trim():null;
+      if(t.stage==="FMS1"){
+        const f1=c.fms1||{};const cur=f1[stepId]||{};
+        if(cur.locked===true){showToast("Step is locked — Contact Admin.",false);return;}
+        const upd={...cur,status:newSt};if(rem!=null)upd.remarks=rem;
+        await onSaveCase({...c,fms1:{...f1,[stepId]:upd}});
+        logActivity(c,"FMS1",null,t.step.name,"Status → "+newSt);
+      }else{
+        const all={...(c.bankFms2||{})};
+        const _bks=(c.form2Data&&c.form2Data.banks)||[];
+        const targets=[t.bankIdx];
+        if(t.step.allBanks&&_bks.length>1){
+          _bks.forEach((_,bi)=>{
+            if(bi===t.bankIdx) return;
+            const bd=all[bi]||{};
+            if(Object.entries(bd).some(([sid,x])=>x&&x.status==="Drop Project"&&Number(sid)!==stepId)) return;
+            if(bd[stepId]&&bd[stepId].locked===true) return;
+            targets.push(bi);
+          });
+        }
+        const cur0=(all[t.bankIdx]||{})[stepId]||{};
+        if(cur0.locked===true){showToast("Step is locked — Contact Admin.",false);return;}
+        const syncs=[];const sheetSt=mapFms2StatusForSheet(newSt);
+        targets.forEach(bi=>{
+          const bd=all[bi]||{};const sd=bd[stepId]||{};
+          const upd={...sd,status:newSt};if(rem!=null)upd.remarks=rem;
+          all[bi]={...bd,[stepId]:upd};
+          if(sheetSt){const bo=_bks[bi]||{};syncs.push({clientJobCode:c.clientJobCode||c.id||"",bankLabel:(bo.bank||"")+(bo.branch?(" – "+bo.branch):""),stepNumber:stepId,doer:uname,actual:upd.actual||"",status:sheetSt,remarks:upd.remarks||""});}
+        });
+        await onSaveCase({...c,bankFms2:all});
+        logActivity(c,"FMS2",t.bankLabel,t.step.name,"Status → "+newSt);
+        (async()=>{for(const pl of syncs){const r=await sendToRawDataSheet("FMS2_UPDATE",pl);if(!r||r.success===false)console.error("⚠ FMS2 sheet sync (My Tasks status, "+pl.bankLabel+") failed:",r&&r.error);}})();
+      }
+      showToast("✓ "+t.step.name+" — "+newSt);
+    }catch(e){
+      console.error("My Tasks status update failed:",e);
+      showToast("Save failed: "+(e&&e.message?e.message:"try again"),false);
+    }finally{
+      setBusyKey("");setConfirm(null);setRemark("");setStSel("Completed");
     }
   };
 
@@ -9496,14 +9549,15 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                   </div>
                 </div>
                 {(()=>{
-                  const subsLeft=subs.length-subDone; // sub-steps baaki → button grey + disabled
+                  const subsLeft=subs.length-subDone; // sub-steps baaki → button grey; popup khulega, Completed band
                   const blocked=subsLeft>0;
-                  const off=!canEdit||busy||blocked;
+                  const off=!canEdit||busy;
+                  const curSt=t.d.status&&t.d.status!=="Completed"?t.d.status:"In Progress";
                   return(
-                    <button disabled={off} onClick={()=>{if(off)return;setConfirm(t);setRemark(t.d.remarks||"");}}
-                      title={blocked?"Pehle sabhi "+subs.length+" sub-steps tick karein ("+subsLeft+" baaki)":"Mark Done"}
-                      style={{...btn("success"),...(blocked?{background:"#CBD5E1",color:"#475569",boxShadow:"none"}:{}),padding:"8px 16px",fontSize:12,flexShrink:0,opacity:(!canEdit||busy)?0.5:1,cursor:off?"not-allowed":"pointer",width:isMob?"100%":"auto",justifyContent:"center"}}>
-                      <Ic n="check" s={14} c={blocked?"#475569":"#fff"}/>{busy?"Saving…":(blocked?"Mark Done ("+subsLeft+" left)":"Mark Done")}
+                    <button disabled={off} onClick={()=>{if(off)return;setConfirm(t);setRemark(t.d.remarks||"");setStSel(blocked?curSt:"Completed");}}
+                      title={blocked?"Mark Done ke liye pehle sabhi "+subs.length+" sub-steps tick karein ("+subsLeft+" baaki). Abhi sirf status badal sakte hain.":"Mark Done"}
+                      style={{...btn("success"),...(blocked?{background:"#CBD5E1",color:"#475569",boxShadow:"none"}:{}),padding:"8px 16px",fontSize:12,flexShrink:0,opacity:off?0.5:1,cursor:off?"not-allowed":"pointer",width:isMob?"100%":"auto",justifyContent:"center"}}>
+                      <Ic n="check" s={14} c={blocked?"#475569":"#fff"}/>{busy?"Saving…":(blocked?"Update Status ("+subsLeft+" left)":"Mark Done")}
                     </button>
                   );
                 })()}
@@ -9517,20 +9571,28 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
       {confirm&&(
         <div onClick={()=>!busyKey&&setConfirm(null)} style={{position:"fixed",inset:0,background:"rgba(13,33,55,0.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:9999,padding:16}}>
           <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:14,width:"100%",maxWidth:440,padding:22,boxShadow:"0 20px 50px rgba(0,0,0,0.25)"}}>
-            <div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:4}}>Mark step as Completed?</div>
+            <div style={{fontSize:16,fontWeight:800,color:C.text,marginBottom:4}}>{stSel==="Completed"?"Mark step as Completed?":"Update step status"}</div>
             <div style={{fontSize:13,color:C.muted,marginBottom:14,lineHeight:1.5}}>
               <strong style={{color:C.text}}>{confirm.c.clientName}</strong> · {groupName(confirm.group||(confirm.stage==="FMS1"?"fms1":"fms2"))}{confirm.bankLabel&&confirm.group==="fms2"?" · "+(confirm.allBanksN>1?"Sabhi banks":confirm.bankLabel):""}<br/>
               Step {confirm.step.id}: <strong style={{color:C.text}}>{confirm.step.name}</strong>
             </div>
-            {(()=>{const subs=confirm.step.subSteps||[];const sd=confirm.d.subStepsDone||{};const left=subs.filter(ss=>!isSubStepOn(sd[ss.id])).length;return left>0?(
+            <label style={lbl}>Status</label>
+            <select value={stSel} onChange={e=>setStSel(e.target.value)} disabled={!!busyKey} style={{...sel,marginBottom:12}}>
+              {(()=>{const _left=subsLeftOf(confirm);return (confirm.stage==="FMS1"?STATUS_LIST:STATUS_LIST_FMS2).map(s=>
+                <option key={s} value={s} disabled={s==="Completed"&&_left>0}>{s==="Completed"&&_left>0?"Completed ("+_left+" sub-step baaki)":s}</option>);})()}
+            </select>
+            {subsLeftOf(confirm)>0&&<div style={{fontSize:11,color:"#92650A",marginTop:-6,marginBottom:10}}>Completed (Mark Done) sabhi sub-steps tick hone ke baad hi milega.</div>}
+            {(()=>{if(stSel!=="Completed")return null;const subs=confirm.step.subSteps||[];const sd=confirm.d.subStepsDone||{};const left=subs.filter(ss=>!isSubStepOn(sd[ss.id])).length;return left>0?(
               <div style={{fontSize:12,color:"#92650A",background:"#FFFBEB",border:"1px solid #FCD34D",borderRadius:8,padding:"8px 12px",marginBottom:12}}>{left} sub-step{left!==1?"s are":" is"} still unchecked.</div>
             ):null;})()}
             <label style={lbl}>Remarks (optional)</label>
             <textarea value={remark} onChange={e=>setRemark(e.target.value)} rows={3} style={{...inp,resize:"vertical"}} placeholder="Add a remark..."/>
-            <div style={{fontSize:11,color:C.muted,marginTop:8}}>Done by <strong>{uname}</strong> · {todayStr()} · Step will be locked after completion.</div>
+            <div style={{fontSize:11,color:C.muted,marginTop:8}}>{stSel==="Completed"?<>Done by <strong>{uname}</strong> · {todayStr()} · Step will be locked after completion.</>:<>Status <strong>{stSel}</strong> set hoga · step lock nahi hoga.</>}</div>
             <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:16}}>
-              <button style={btn("outline")} disabled={!!busyKey} onClick={()=>setConfirm(null)}>Cancel</button>
-              <button style={{...btn("success"),opacity:(busyKey||subsLeftOf(confirm)>0)?0.6:1}} disabled={!!busyKey||subsLeftOf(confirm)>0} onClick={()=>markDone(confirm,remark)}><Ic n="check" s={14} c="#fff"/>{busyKey?"Saving…":"Mark Done"}</button>
+              <button style={btn("outline")} disabled={!!busyKey} onClick={()=>{setConfirm(null);setStSel("Completed");}}>Cancel</button>
+              {(()=>{const isDone=stSel==="Completed";const off=!!busyKey||(isDone&&subsLeftOf(confirm)>0);return(
+              <button style={{...btn(isDone?"success":"primary"),opacity:off?0.6:1}} disabled={off} onClick={()=>isDone?markDone(confirm,remark):setStepStatus(confirm,stSel,remark)}><Ic n="check" s={14} c="#fff"/>{busyKey?"Saving…":(isDone?"Mark Done":"Save Status")}</button>
+              );})()}
             </div>
           </div>
         </div>
