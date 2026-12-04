@@ -7,7 +7,7 @@ const _LazyLoading = <div style={{padding:24,textAlign:"center",color:"#6B7A99",
 import { MobileShell, MobileCasesList } from "./MobileView";
 import { RMA_LOGO, BRAND_NAME, BRAND_SHORT } from "./brandLogo";
 import { db as _fbDb } from "./firebase";
-import { doc as _fsDoc, onSnapshot as _fsOnSnapshot, setDoc as _fsSetDoc } from "firebase/firestore";
+import { doc as _fsDoc, onSnapshot as _fsOnSnapshot, setDoc as _fsSetDoc, getDoc as _fsGetDoc } from "firebase/firestore";
 import { requireAdminPassword, guardAdmin } from "./AdminGate";
 import { FN, fmsL, setFmsNames, setFmsRanges, showRange, rng, hideBankBar } from "./fmsNames";
 
@@ -1206,7 +1206,7 @@ function Form2({jobCode,existingBanks,onSubmit,onCancel}){
 }
 
 // STEP TRACKER (FMS1 — same as before, no bank)
-function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,isAdmin=false,onSyncToSheet,onLogActivity}){
+function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,isAdmin=false,onSyncToSheet,onLogActivity,docCode,docMap,docStage}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const [exp,setExp]=useState(null);
@@ -1290,6 +1290,8 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                   </div>
                 </div>
                 <div style={{opacity:isLocked?0.65:1}}><label style={lbl}>Remarks</label><input style={{...inp,opacity:stepCanEdit?1:0.7}} readOnly={!stepCanEdit} value={d.remarks||""} onChange={e=>stepCanEdit&&onChange(step.id,"remarks",e.target.value)} placeholder={stepCanEdit?"Add remarks...":"(Locked)"}/></div>
+                {/* -- Document upload (Report Upload Form ka doc type is step se juda ho to) -- */}
+                {docMap&&docStage&&docMap[docStage+":"+step.id]&&<DocUploadBtn code={docCode} header={docMap[docStage+":"+step.id]} bankLabel="" canUpload={canEdit} uploader={currentUser?.name||currentUser?.username||""}/>}
                 {/* Sub-steps checklist — interactive, tracks kis user ne kab check kiya */}
                 {(step.subSteps||[]).length>0&&(()=>{
                   const done=d.subStepsDone||{};
@@ -1352,7 +1354,7 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
 }
 
 // BANK-WISE FMS2 STEP TRACKER (new — per bank)
-function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s,currentUser,isAdmin=false,onSyncToSheet,onLogActivity,hideBankBar:hideBar=false}){
+function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s,currentUser,isAdmin=false,onSyncToSheet,onLogActivity,hideBankBar:hideBar=false,docCode,docMap}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const fms2Steps=f2s||getFms2Steps();
@@ -1466,6 +1468,8 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                   </div>
                 </div>
                 <div style={{opacity:isLocked?0.65:1}}><label style={lbl}>Remarks</label><input style={{...inp,opacity:stepCanEdit?1:0.7}} readOnly={!stepCanEdit} value={d.remarks||""} onChange={e=>stepCanEdit&&onChange(selBank,step.id,"remarks",e.target.value)} placeholder={stepCanEdit?"Add remarks...":"(Locked)"}/></div>
+                {/* -- Document upload (bank-wise) -- */}
+                {docMap&&docMap["f2:"+step.id]&&<DocUploadBtn code={docCode} header={docMap["f2:"+step.id]} bankLabel={((banks[selBank]&&banks[selBank].bank)||"")+((banks[selBank]&&banks[selBank].branch)?(" – "+banks[selBank].branch):"")} canUpload={canEdit} uploader={currentUser?.name||currentUser?.username||""}/>}
                 {/* -- Sub-steps checklist -- */}
                 {(step.subSteps||[]).length>0&&(()=>{
                   const done=d.subStepsDone||{};
@@ -1845,6 +1849,214 @@ async function syncAllReportLinks(cfgArg){
   return {now,reports:Object.keys(reports).length,receiving:Object.keys(receiving).length,errors:errs};
 }
 
+// -- DOCUMENT UPLOAD (Report Upload Form ke badle Portal se) --------------
+// • Doc types = Report Upload Form sheet ke "Upload ..." headers (webhook REPORT_UPLOAD_TYPES)
+// • File → Apps Script webhook (REPORT_UPLOAD) → Drive ke us type ke folder me save
+//   → link Report Upload Form sheet me nayi row (Timestamp / Code / Upload… / Bank)
+// • Step ↔ doc type: header ke shabd se step name match (har type sirf PEHLE matching step pe),
+//   jaise "Upload Search Report" → "Legal Search…", "Upload Sanction Letter" → "Obtain Sanction Letter"
+const DOC_MAX_MB=20;
+const _docLabel=(h)=>String(h||"").replace(/^\s*upload\s*/i,"").trim();
+let _docTypesCache=null,_docTypesP=null;
+async function getDocUploadTypes(force){
+  if(_docTypesCache&&!force) return _docTypesCache;
+  if(_docTypesP) return _docTypesP;
+  _docTypesP=(async()=>{
+    const r=await sendToRawDataSheet("REPORT_UPLOAD_TYPES",{});
+    if(r&&r.success&&Array.isArray(r.types)&&r.types.length){
+      _docTypesCache=r.types;
+      try{localStorage.setItem("fms_doc_types",JSON.stringify(r.types));}catch(_){}
+      return r.types;
+    }
+    try{const l=JSON.parse(localStorage.getItem("fms_doc_types")||"null");if(Array.isArray(l)&&l.length){_docTypesCache=l;return l;}}catch(_){}
+    throw new Error((r&&r.error)||"Document types not received from webhook — check Admin → Sheet Webhook URL and update the Apps Script.");
+  })();
+  try{return await _docTypesP;}finally{_docTypesP=null;}
+}
+// Shared hook — doc types ek hi baar load (fail ho to [] — baaki portal pe koi asar nahi)
+function useDocTypes(){
+  const [types,setTypes]=useState(_docTypesCache||[]);
+  useEffect(()=>{let alive=true;if(!_docTypesCache&&getSheetWebhookUrl())getDocUploadTypes().then(t=>{if(alive)setTypes(t);}).catch(()=>{});return()=>{alive=false;};},[]);
+  return types;
+}
+const _DOC_STOP=new Set(["upload","report","reports","letter","copy","if","any","the","of","and","file","files","doc","docs","document","documents"]);
+const _docWords=(txt)=>String(txt||"").toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(Boolean);
+const _docKeywords=(h)=>{const w=_docWords(_docLabel(h)).filter(x=>!_DOC_STOP.has(x));return w.length?w:_docWords(_docLabel(h));};
+// {"f1:ID" | "f2:ID" → header}
+function docTypeMap(types,f1s,f2s){
+  const out={};const used=new Set();
+  const all=[...(f1s||[]).map(s=>({k:"f1:"+s.id,s})),...(f2s||[]).map(s=>({k:"f2:"+s.id,s}))];
+  (types||[]).forEach(h=>{
+    const kws=_docKeywords(h);if(!kws.length) return;
+    const hit=all.find(({k,s})=>{if(used.has(k))return false;const tw=_docWords(s.name);return kws.every(kw=>tw.some(t=>t===kw||t.startsWith(kw)));});
+    if(hit){out[hit.k]=h;used.add(hit.k);}
+  });
+  return out;
+}
+const _fileToB64=(file)=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const x=String(r.result||"");res(x.slice(x.indexOf(",")+1));};r.onerror=()=>rej(r.error||new Error("File read failed"));r.readAsDataURL(file);});
+async function _addToReportCache(code,entry){
+  const key=_rlCodeKey(code);if(!key||!entry.url) return;
+  const ref=_fsDoc(_fbDb,"settings",RL_DOC);
+  const snap=await _fsGetDoc(ref);
+  const list=((snap.exists()&&snap.data().byCode)||{})[key]||[];
+  if(list.some(x=>x.url===entry.url)) return;
+  await _fsSetDoc(ref,{byCode:{[key]:[...list,entry]}},{merge:true});
+}
+async function uploadDocToSheet({file,code,header,bankLabel,uploader}){
+  if(!getSheetWebhookUrl()) throw new Error("Sheet Webhook URL is not set (Admin → Sheet Webhook).");
+  if(!file) throw new Error("Please select a file.");
+  if(!code) throw new Error("This project has no Client Job Code.");
+  if(file.size>DOC_MAX_MB*1024*1024) throw new Error("File is larger than "+DOC_MAX_MB+" MB.");
+  const data=await _fileToB64(file);
+  const uploadId=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+  const r=await sendToRawDataSheet("REPORT_UPLOAD",{uploadId,clientJobCode:code,docType:header,bankLabel:bankLabel||"",fileName:file.name,mimeType:file.type||"application/octet-stream",data,uploadedBy:uploader||""});
+  if(!r) throw new Error("No response from webhook — check internet / webhook URL.");
+  if(r.success===false||!r.url) throw new Error(r.error||"Upload failed.");
+  try{await _addToReportCache(code,{type:_docLabel(header),url:r.url,bank:bankLabel||"",date:r.timestamp||new Date().toLocaleString("en-IN")});}catch(_){}
+  return r;
+}
+// Report links cache (Reports tab wala) — ek shared listener
+const _rlShared={data:null,subs:new Set(),on:false};
+function useRlCache(){
+  const [v,setV]=useState(_rlShared.data);
+  useEffect(()=>{
+    _rlShared.subs.add(setV);
+    if(!_rlShared.on){_rlShared.on=true;try{_fsOnSnapshot(_fsDoc(_fbDb,"settings",RL_DOC),snap=>{_rlShared.data=snap.exists()?snap.data():{};_rlShared.subs.forEach(f=>f(_rlShared.data));},()=>{});}catch(_){}}
+    else setV(_rlShared.data);
+    return()=>{_rlShared.subs.delete(setV);};
+  },[]);
+  return v;
+}
+const docsFor=(rl,code,header,bankLabel)=>{
+  const lbl=_dsAlnum(_docLabel(header)),bk=_dsAlnum(bankLabel);
+  return ((((rl&&rl.byCode)||{})[_rlCodeKey(code)])||[]).filter(x=>_dsAlnum(x.type)===lbl&&(!bk||!_dsAlnum(x.bank)||_dsAlnum(x.bank)===bk));
+};
+// Step ke andar / My Tasks me — "📎 Upload <Doc>" + pehle se upload hue docs
+function DocUploadBtn({code,header,bankLabel,canUpload,uploader,compact}){
+  const rl=useRlCache();
+  const ref=useRef(null);
+  const [st,setSt]=useState({busy:false,msg:"",ok:true,url:""});
+  if(!header) return null;
+  const label=_docLabel(header);
+  const list=docsFor(rl,code,header,bankLabel);
+  const pick=(e)=>{e.stopPropagation();if(!st.busy&&ref.current)ref.current.click();};
+  const onFile=async(e)=>{
+    const f=e.target.files&&e.target.files[0];e.target.value="";if(!f) return;
+    setSt({busy:true,msg:"Uploading "+f.name+"…",ok:true,url:""});
+    try{const r=await uploadDocToSheet({file:f,code,header,bankLabel,uploader});setSt({busy:false,msg:"✓ "+label+" uploaded",ok:true,url:r.url});}
+    catch(err){setSt({busy:false,msg:"⚠ "+(err&&err.message?err.message:"Upload failed"),ok:false,url:""});}
+  };
+  return(
+    <div onClick={e=>e.stopPropagation()} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",marginTop:compact?0:10}}>
+      {canUpload&&code&&<>
+        <input ref={ref} type="file" style={{display:"none"}} onChange={onFile}/>
+        <button type="button" onClick={pick} disabled={st.busy} title={"Upload "+label+" (Drive + Report Upload Form)"}
+          style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:11,fontWeight:700,color:"#0E7490",background:"#ECFEFF",border:"1px solid #A5F3FC",borderRadius:8,padding:"4px 10px",cursor:st.busy?"wait":"pointer",fontFamily:"inherit",opacity:st.busy?0.6:1}}>
+          <Ic n="upload" s={12} c="#0E7490"/>{st.busy?"Uploading…":"Upload "+label}
+        </button>
+      </>}
+      {list.map((x,i)=>(
+        <a key={x.url+i} href={x.url} target="_blank" rel="noopener noreferrer" title={label+(x.bank?" · "+x.bank:"")+(x.date?" · "+x.date:"")}
+          style={{fontSize:11,fontWeight:600,color:C.primary,background:"#EFF6FF",border:"1px solid #BFDBFE",borderRadius:8,padding:"3px 8px",textDecoration:"none"}}>📄 {label}{list.length>1?" "+(i+1):""}</a>
+      ))}
+      {!code&&canUpload&&<span style={{fontSize:11,color:C.muted}}>Client Job Code not set — upload is not possible</span>}
+      {st.msg&&<span style={{fontSize:11,fontWeight:600,color:st.ok?"#166534":"#B91C1C"}}>{st.msg}{st.url&&<> · <a href={st.url} target="_blank" rel="noopener noreferrer" style={{color:C.primary}}>Open</a></>}</span>}
+    </div>
+  );
+}
+
+// -- ADMIN: DOCUMENT UPLOAD PAGE (Google Form "Report Upload Form" jaisa) --
+function DocUploadPage({cases,currentUser}){
+  const types=useDocTypes();
+  const [typesErr,setTypesErr]=useState("");
+  const [tList,setTList]=useState(types);
+  useEffect(()=>{if(types.length)setTList(types);},[types]);
+  const [code,setCode]=useState("");
+  const [bank,setBank]=useState("");
+  const [header,setHeader]=useState("");
+  const [file,setFile]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [log,setLog]=useState([]);
+  const fileRef=useRef(null);
+  const rl=useRlCache();
+  const opts=useMemo(()=>(cases||[]).filter(c=>(c.clientJobCode||"").trim()).map(c=>({code:c.clientJobCode.trim(),name:c.clientName||"",c}))
+    .sort((a,b)=>a.code.localeCompare(b.code)),[cases]);
+  const selCase=(opts.find(o=>o.code===code)||{}).c;
+  const banks=(selCase&&selCase.form2Data&&selCase.form2Data.banks)||[];
+  const bankOpts=banks.map(b=>(b.bank||"")+(b.branch?(" – "+b.branch):"")).filter(Boolean);
+  const reload=async()=>{setTypesErr("");try{setTList(await getDocUploadTypes(true));}catch(e){setTypesErr(e.message);}};
+  useEffect(()=>{if(!types.length&&getSheetWebhookUrl())getDocUploadTypes().then(setTList).catch(e=>setTypesErr(e.message));},[types.length]);
+  const submit=async()=>{
+    if(!code){alert("Select a Client Job Code.");return;}
+    if(!header){alert("Select a document type.");return;}
+    if(!file){alert("Choose a file.");return;}
+    setBusy(true);
+    try{
+      const r=await uploadDocToSheet({file,code,header,bankLabel:bank,uploader:currentUser?.name||currentUser?.username||""});
+      setLog(l=>[{ok:true,code,doc:_docLabel(header),bank,name:file.name,url:r.url,at:r.timestamp||new Date().toLocaleString("en-IN")},...l]);
+      setFile(null);if(fileRef.current)fileRef.current.value="";
+    }catch(e){setLog(l=>[{ok:false,code,doc:_docLabel(header),bank,name:file.name,err:e.message,at:new Date().toLocaleString("en-IN")},...l]);}
+    finally{setBusy(false);}
+  };
+  const existing=code?((((rl&&rl.byCode)||{})[_rlCodeKey(code)])||[]):[];
+  const card={background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",border:"1px solid #E3EAF4",padding:20,marginBottom:16};
+  return(
+    <div style={{maxWidth:760}}>
+      <div style={card}>
+        <div style={{fontSize:16,fontWeight:800,color:C.text}}>Document Upload</div>
+        <div style={{fontSize:12,color:C.muted,marginTop:4,marginBottom:16}}>File Drive ke report folder me save hogi aur link "Report Upload Form" sheet me nayi row me aayega (Google Form jaisa).</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+          <div style={{gridColumn:"1 / -1"}}><label style={lbl}>Client Job Code *</label>
+            <select style={sel} value={code} onChange={e=>{setCode(e.target.value);setBank("");}}>
+              <option value="">— Select project —</option>
+              {opts.map(o=><option key={o.code} value={o.code}>{o.code}{o.name?" — "+o.name:""}</option>)}
+            </select>
+          </div>
+          <div><label style={lbl}>Document Type *</label>
+            <select style={sel} value={header} onChange={e=>setHeader(e.target.value)}>
+              <option value="">— Select —</option>
+              {tList.map(h=><option key={h} value={h}>{_docLabel(h)}</option>)}
+            </select>
+          </div>
+          <div><label style={lbl}>Bank Name and Branch Name</label>
+            <select style={sel} value={bank} onChange={e=>setBank(e.target.value)} disabled={!bankOpts.length}>
+              <option value="">{bankOpts.length?"— (optional) —":"No bank (Form 2 not submitted)"}</option>
+              {bankOpts.map(b=><option key={b} value={b}>{b}</option>)}
+            </select>
+          </div>
+          <div style={{gridColumn:"1 / -1"}}><label style={lbl}>File * (max {DOC_MAX_MB} MB)</label>
+            <input ref={fileRef} type="file" onChange={e=>setFile((e.target.files&&e.target.files[0])||null)} style={{...inp,padding:"8px"}}/>
+          </div>
+        </div>
+        {typesErr&&<div style={{fontSize:12,color:"#B91C1C",marginTop:10}}>⚠ {typesErr}</div>}
+        <div style={{display:"flex",gap:10,marginTop:16,alignItems:"center"}}>
+          <button style={{...btn("primary"),opacity:busy?0.6:1}} disabled={busy} onClick={submit}><Ic n="upload" s={14} c="#fff"/>{busy?" Uploading…":" Upload"}</button>
+          <button style={btn("outline")} disabled={busy} onClick={reload} title="Report Upload Form ke headers dobara padho">↻ Refresh document types</button>
+        </div>
+      </div>
+      {code&&<div style={card}>
+        <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:8}}>Uploaded documents — {code}</div>
+        {existing.length?existing.map((x,i)=>(
+          <div key={x.url+i} style={{fontSize:12,padding:"5px 0",borderBottom:"1px solid #F1F4F9"}}>
+            <a href={x.url} target="_blank" rel="noopener noreferrer" style={{color:C.primary,fontWeight:700,textDecoration:"none"}}>📄 {x.type}</a>
+            {x.bank?<span style={{color:C.muted}}> · {x.bank}</span>:null}{x.date?<span style={{color:C.muted}}> · {x.date}</span>:null}
+          </div>
+        )):<div style={{fontSize:12,color:C.muted}}>No documents yet (or report links not synced).</div>}
+      </div>}
+      {log.length>0&&<div style={card}>
+        <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:8}}>This session</div>
+        {log.map((x,i)=>(
+          <div key={i} style={{fontSize:12,padding:"5px 0",borderBottom:"1px solid #F1F4F9",color:x.ok?C.text:"#B91C1C"}}>
+            {x.ok?"✓":"⚠"} {x.code} · {x.doc}{x.bank?" · "+x.bank:""} · {x.name}
+            {x.ok?<> · <a href={x.url} target="_blank" rel="noopener noreferrer" style={{color:C.primary}}>Open</a></>:<> — {x.err}</>}
+            <span style={{color:C.muted}}> · {x.at}</span>
+          </div>
+        ))}
+      </div>}
+    </div>
+  );
+}
+
 // -- REPORTS TAB (case detail) ------------------------------------
 // Report Upload Form se is project ke report links + NEW DASH se Receiving
 // Copy link — Sheet Webhook (Apps Script) ke through. Client login par
@@ -1956,6 +2168,9 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   // Ensure all current step IDs exist (handles newly added steps from Settings)
   const [data,setData]=useState(()=>normalizeCase(c,fms1Steps,fms2Steps));
   const [saved,setSaved]=useState(false);
+  // Document upload: Report Upload Form ke doc types ↔ steps
+  const docTypes=useDocTypes();
+  const docMap=useMemo(()=>docTypeMap(docTypes,fms1Steps,fms2Steps),[docTypes,fms1Steps,fms2Steps]);
 
   // -- AUTO-SAVE + SAFE MERGE ------------------------------------------
   // baseRef = Firestore ka wo version jisse local `data` bana hai.
@@ -2459,9 +2674,9 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
     const subHdr=(txt)=>(<div style={{padding:"14px 20px 0",fontSize:11,fontWeight:800,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px"}}>{txt}</div>);
     if(!gs.f1.length&&!gs.f2.length) return showEmpty?(<div style={{padding:"32px 24px",textAlign:"center",fontSize:13,color:C.muted}}>No steps in {groupName(g,extraFms)} — add or move steps from Step Settings.</div>):null;
     return(<>
-      {gs.f1.length>0&&<>{both&&subHdr("Project-level steps")}<StepTracker stepDef={gs.f1} stepData={data.fms1} color={col} onChange={updFms1} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms1StepToSheet} onLogActivity={logActivity}/></>}
+      {gs.f1.length>0&&<>{both&&subHdr("Project-level steps")}<StepTracker stepDef={gs.f1} stepData={data.fms1} color={col} onChange={updFms1} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms1StepToSheet} onLogActivity={logActivity} docCode={data.clientJobCode||""} docMap={docMap} docStage="f1"/></>}
       {gs.f2.length>0&&<>{both&&subHdr("Bank-wise steps")}{data.form2Submitted
-        ?<BankWiseFms2Tracker banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={gs.f2} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity} hideBankBar={_hideBar}/>
+        ?<BankWiseFms2Tracker banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={gs.f2} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity} hideBankBar={_hideBar} docCode={data.clientJobCode||""} docMap={docMap}/>
         :(<div style={{padding:"32px 24px",textAlign:"center"}}><Ic n="lock" s={28} c={C.muted}/><div style={{fontSize:14,fontWeight:700,color:C.text,marginTop:12,marginBottom:6}}>{g==="fms2"?FN("fms2")+" Locked":"Bank-wise steps locked"}</div><div style={{fontSize:12,color:C.muted}}>Submit Form 2 to activate {FN("fms2")} bank-wise processing</div></div>)}</>}
     </>);
   };
@@ -9250,6 +9465,8 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
   const [busyKey,setBusyKey]=useState("");
   const [openSubs,setOpenSubs]=useState({}); // kis task ka sub-step checklist khula hai
   const [openProj,setOpenProj]=useState({}); // kaunsa project khula hai (pehle sirf project list dikhti hai)
+  const docTypes=useDocTypes(); // Document upload: Report Upload Form ke doc types ↔ steps
+  const docMap=useMemo(()=>docTypeMap(docTypes,fms1Steps,fms2Steps),[docTypes,fms1Steps,fms2Steps]);
   const [toast,setToast]=useState(null);
   const showToast=(msg,ok=true)=>{setToast({msg,ok});setTimeout(()=>setToast(null),3500);};
   const uname=currentUser?.name||currentUser?.username||"User";
@@ -9554,6 +9771,8 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                         {!canEdit&&<div style={{fontSize:11,color:C.muted}}>View-only access — sub-steps cannot be changed.</div>}
                       </div>
                     )}
+                    {/* Document upload — is step ka doc (Report Upload Form) */}
+                    {(()=>{const h=docMap[(t.stage==="FMS1"?"f1:":"f2:")+t.step.id];return h?<DocUploadBtn code={t.c.clientJobCode||""} header={h} bankLabel={t.stage==="FMS1"||t.allBanksN>1?"":t.bankLabel} canUpload={canEdit} uploader={uname} compact={false}/>:null;})()}
                   </div>
                 </div>
                 {(()=>{
@@ -10023,7 +10242,7 @@ const updateProjectStatusCfg = (newCfg) => {
       ? dashboards.filter(d=>d.showInNav!==false).map(d=>({key:"dash_"+d.id,label:d.name,icon:"timeline",dashId:d.id}))
       : []
     ),
-    ...(isAdmin?[{key:"admin",label:"User Management",icon:"shield"},{key:"settings",label:"Step Settings",icon:"settings"},{key:"dashbuilder",label:"Dashboard Builder",icon:"chart2"}]:[]),
+    ...(isAdmin?[{key:"admin",label:"User Management",icon:"shield"},{key:"settings",label:"Step Settings",icon:"settings"},{key:"dashbuilder",label:"Dashboard Builder",icon:"chart2"},{key:"docupload",label:"Document Upload",icon:"upload"}]:[]),
   ];
 
   const totalOverdue=cases.reduce((sum,c)=>{
@@ -10122,6 +10341,7 @@ const updateProjectStatusCfg = (newCfg) => {
     {page==="admin"&&isAdmin&&<AdminPanel onBack={()=>nav("dashboard")} cases={cases} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} messages={firestoreMessages} onSendMessage={sendMessage} onMarkRead={markRead} onMarkAllRead={markAllRead} onDeleteMsg={deleteMsg} currentUser={currentUser} firestoreUsers={firestoreUsers} onAddUser={G(firestoreAddUser,"User add karne",true)} onUpdateUser={G(firestoreUpdateUser,"User edit karne",true)} onDeleteUser={G(firestoreDeleteUser,"User delete karne",true)} dashboards={dashboards} reportsCfg={reportsCfg} onRestoreBackup={G(handleRestoreBackup,"Backup restore karne",true)} onUpdateProjectStatus={G(updateProjectStatusCfg,"Project status change karne")}/>}
     {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onToggleBankBar={G(toggleBankBar,"Bank list setting change karne")} onBack={()=>nav("dashboard")}/>}
     {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
+    {page==="docupload"&&isAdmin&&<DocUploadPage cases={cases} currentUser={currentUser}/>}
     {pwdModalEl}
   </MobileShell>
 ) : (
@@ -10383,7 +10603,7 @@ const updateProjectStatusCfg = (newCfg) => {
           <span style={{fontSize:12,color:C.muted,fontWeight:500}}>FMS Portal</span>
           <span style={{color:C.border,fontSize:14}}>/</span>
           <span style={{fontSize:13,fontWeight:700,color:C.text}}>
-            {page==="dashboard"?"Dashboard":page==="cases"||page==="detail"?"All Projects":page==="reports"?"Reports":page==="form1"?"New Project":page==="admin"?"User Management":page==="settings"?"Step Settings":page==="dashbuilder"?"Dashboard Builder":page.startsWith("dash_")?(dashboards.find(d=>"dash_"+d.id===page)||{name:"Dashboard"}).name:"—"}
+            {page==="dashboard"?"Dashboard":page==="cases"||page==="detail"?"All Projects":page==="reports"?"Reports":page==="form1"?"New Project":page==="admin"?"User Management":page==="settings"?"Step Settings":page==="dashbuilder"?"Dashboard Builder":page==="docupload"?"Document Upload":page.startsWith("dash_")?(dashboards.find(d=>"dash_"+d.id===page)||{name:"Dashboard"}).name:"—"}
           </span>
         </div>
 
@@ -10469,6 +10689,7 @@ const unread=myMsgs.filter(m=>!m.read).length;
   onNavigate={nav}
 />}
         {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
+        {page==="docupload"&&isAdmin&&<DocUploadPage cases={cases} currentUser={currentUser}/>}
         {page==="dashbuilder"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16}}>Admin Only</div></div>)}
         {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onToggleBankBar={G(toggleBankBar,"Bank list setting change karne")} onBack={()=>nav("dashboard")}/>}
         {page==="settings"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>Settings is restricted to administrators.</div></div>)}
