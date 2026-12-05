@@ -2147,12 +2147,13 @@ const DEFAULT_TEAM_CFG={...{"levels": ["Team Leader", "Assistant", "Sr. Article"
   sheetDoer:true,          // step shuru hone par Sheet ke Doer column me doer naam
   completeDoer:"assigned", // step complete par Sheet Doer: "assigned" (matrix doer) | "user" (mark done karne wala, purana)
   wa:{enabled:false,productId:"",phoneId:"",token:"",
-    template:"🔔 *Naya Kaam Assign Hua*\n\nNamaste {doer},\n\n*Kaam:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nKripya kaam shuru karein.\n— RMA FINANCE"},
+    template:"🔔 *New Task Assigned*\n\nDear {doer},\n\n*Task:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nPlease start this task at the earliest.\n— RMA FINANCE"},
 };
 const TEAM_DOC="teamDoerCfg",WA_SENT_DOC="doerWaSent",WA_LOG_DOC="doerWaLog";
 const _nk=(s)=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const _teamShared={data:null,subs:new Set(),on:false};
-const _withTeamDefaults=(d)=>{const x={...DEFAULT_TEAM_CFG,...(d||{})};x.wa={...DEFAULT_TEAM_CFG.wa,...((d&&d.wa)||{})};x.phones={...((d&&d.phones)||{})};return x;};
+const _OLD_WA_TPL="🔔 *Naya Kaam Assign Hua*\n\nNamaste {doer},\n\n*Kaam:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nKripya kaam shuru karein.\n— RMA FINANCE";
+const _withTeamDefaults=(d)=>{const x={...DEFAULT_TEAM_CFG,...(d||{})};x.wa={...DEFAULT_TEAM_CFG.wa,...((d&&d.wa)||{})};if(!x.wa.template||x.wa.template===_OLD_WA_TPL)x.wa.template=DEFAULT_TEAM_CFG.wa.template;x.phones={...((d&&d.phones)||{})};return x;};
 function ensureTeamListener(){
   if(_teamShared.on) return;_teamShared.on=true;
   try{_fsOnSnapshot(_fsDoc(_fbDb,"settings",TEAM_DOC),snap=>{_teamShared.data=_withTeamDefaults(snap.exists()?snap.data():null);_teamShared.subs.forEach(f=>f(_teamShared.data));},()=>{});}catch(_){}
@@ -2414,7 +2415,7 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
   const testSend=async()=>{
     const to=waPhone(tst.to);if(!to){setTst(p=>({...p,st:"⚠ Valid number daalein"}));return;}
     setTst(p=>({...p,st:"Sending…"}));
-    try{await sendDoerWhatsApp(cfg.wa,to,"✅ FMS Portal — Doer WhatsApp test message. — RMA FINANCE");setTst(p=>({...p,st:"✓ Sent"}));}
+    try{await sendDoerWhatsApp(cfg.wa,to,"✅ FMS Portal — Doer WhatsApp test message.\n— RMA FINANCE");setTst(p=>({...p,st:"✓ Sent"}));}
     catch(e){setTst(p=>({...p,st:"⚠ "+e.message}));}
   };
   const card={background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",border:"1px solid #E3EAF4",padding:20,marginBottom:16};
@@ -2566,7 +2567,10 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
             <div style={{display:"flex",gap:8}}><input type={showTok?"text":"password"} style={inp} value={cfg.wa.token||""} onChange={e=>upd(c=>{c.wa.token=e.target.value.trim();return c;})}/><button style={{...btn("outline"),fontSize:12}} onClick={()=>setShowTok(x=>!x)}>{showTok?"Hide":"Show"}</button></div></div>
           <div style={{gridColumn:"1 / -1"}}><label style={lbl}>Message template</label>
             <textarea rows={9} style={{...inp,fontFamily:"inherit",fontSize:12}} value={cfg.wa.template||""} onChange={e=>upd(c=>{c.wa.template=e.target.value;return c;})}/>
-            <div style={{fontSize:11,color:C.muted,marginTop:4}}>{"{doer} {task} {step} {client} {code} {bank} {bankLine} {team}"}</div></div>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginTop:4}}>
+              <div style={{fontSize:11,color:C.muted,flex:1}}>{"{doer} {task} {step} {client} {code} {bank} {bankLine} {team}"}</div>
+              <button type="button" style={{...btn("ghost"),fontSize:11,padding:"3px 8px"}} onClick={()=>upd(c=>{c.wa.template=DEFAULT_TEAM_CFG.wa.template;return c;})}>Reset to default</button>
+            </div></div>
           <div><label style={lbl}>Sheet Doer column — step shuru hone par</label>
             <select style={sel} value={cfg.sheetDoer===false?"off":"on"} onChange={e=>upd(c=>{c.sheetDoer=e.target.value==="on";return c;})}><option value="on">Doer naam likho (ON)</option><option value="off">Mat likho (OFF)</option></select></div>
           <div><label style={lbl}>Sheet Doer column — step complete par</label>
