@@ -394,7 +394,8 @@ async function sendToRawDataSheet(type, payload, _isRetry) {
   if ((type === "FMS1_UPDATE" || type === "FMS2_UPDATE") && payload) {
     if (payload._doerFixed) { payload = { ...payload }; delete payload._doerFixed; }
     else if (payload.doer && (payload.actual || payload.status)) {
-      try { const _d = _completionDoerFor(type, payload); if (_d) payload = { ...payload, doer: _d }; } catch (_) {}
+      if (getTeamCfg().completeDoerOn === false) { payload = { ...payload }; delete payload.doer; } // OFF: Sheet Doer column me kuch nahi
+      else { try { const _d = _completionDoerFor(type, payload); if (_d) payload = { ...payload, doer: _d }; } catch (_) {} }
     }
   }
   try {
@@ -2195,6 +2196,7 @@ const DEFAULT_TEAM_CFG={...{"levels": ["Team Leader", "Assistant", "Sr. Article"
   sheetDoer:true,          // step shuru hone par Sheet ke Doer column me doer naam
   logDoer:true,            // Log sheet me "Doer Assigned" rows (column J = Doer)
   completeDoer:"assigned", // step complete par Sheet Doer: "assigned" (matrix doer) | "user" (mark done karne wala, purana)
+  completeDoerOn:true,     // OFF = Mark Done / status sync par Sheet ka Doer column NAHI bharega (Actual/Status/Remark + Log sheet same)
   wa:{enabled:false,productId:"",phoneId:"",token:"",
     template:"🔔 *New Task Assigned*\n\nDear {doer},\n\n*Task:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nPlease start this task at the earliest.\n— RMA FINANCE"},
 };
@@ -2683,8 +2685,16 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
             <select style={sel} value={cfg.sheetDoer===false?"off":"on"} onChange={e=>upd(c=>{c.sheetDoer=e.target.value==="on";return c;})}><option value="on">Doer naam likho (ON)</option><option value="off">Mat likho (OFF)</option></select></div>
           <div><label style={lbl}>Log sheet — "Doer Assigned" rows</label>
             <select style={sel} value={cfg.logDoer===false?"off":"on"} onChange={e=>upd(c=>{c.logDoer=e.target.value==="on";return c;})}><option value="on">Har naye kaam ki row (ON)</option><option value="off">Mat bhejo (OFF)</option></select></div>
-          <div><label style={lbl}>Sheet Doer column — step complete par</label>
-            <select style={sel} value={cfg.completeDoer==="user"?"user":"assigned"} onChange={e=>upd(c=>{c.completeDoer=e.target.value;return c;})}><option value="assigned">Assigned doer (matrix)</option><option value="user">Mark Done karne wala user (purana)</option></select></div>
+          <div><label style={lbl}>Sheet Doer column — step complete (Mark Done) par</label>
+            <div style={{display:"flex",gap:8}}>
+              <select style={{...sel,flex:"0 0 120px"}} value={cfg.completeDoerOn===false?"off":"on"} onChange={e=>upd(c=>{c.completeDoerOn=e.target.value==="on";return c;})}>
+                <option value="on">ON</option><option value="off">OFF</option>
+              </select>
+              <select style={{...sel,flex:1,opacity:cfg.completeDoerOn===false?0.5:1}} disabled={cfg.completeDoerOn===false} value={cfg.completeDoer==="user"?"user":"assigned"} onChange={e=>upd(c=>{c.completeDoer=e.target.value;return c;})}>
+                <option value="assigned">Assigned doer (matrix)</option><option value="user">Mark Done karne wala user (purana)</option>
+              </select>
+            </div>
+            <div style={{fontSize:11,color:C.muted,marginTop:4}}>{cfg.completeDoerOn===false?"OFF: Mark Done par Sheet ke Doer column me naam nahi jaayega — Actual / Status / Remark aur Log sheet pehle jaise.":"ON: Mark Done par Doer column me upar chuna naam."}</div></div>
         </div>
         <div style={{marginTop:16,paddingTop:14,borderTop:"1px solid #EEF2F7",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
           <input style={{...inp,width:200}} placeholder="Test number" value={tst.to} onChange={e=>setTst({to:e.target.value,st:""})}/>
