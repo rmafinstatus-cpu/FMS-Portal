@@ -379,6 +379,8 @@ const getSheetWebhookUrl = () => {
 // balki pehle wala "Sub-step Checked" row sheet se hata dete hain (LOG_REMOVE).
 // Portal ka apna Activity Log (Firestore) pehle jaisa hi rehta hai.
 function sendLogToSheet(entry) {
+  // Team & Doers: Log sheet column J "Doer" = us step / sub-step ka assigned doer
+  if (entry && entry.doer === undefined) { try { entry = { ...entry, doer: _logDoerFor(entry) }; } catch (_) {} }
   if (entry && entry.action === "Sub-step Unchecked") {
     return sendToRawDataSheet("LOG_REMOVE", { ...entry, matchAction: "Sub-step Checked" });
   }
@@ -1322,19 +1324,23 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                             if(!canEdit||d.locked) return;
                             let newDone;
                             if(isChecked){
+                              // Tick hua sub-step LOCKED — sirf Admin untick kar sakta hai (confirm ke saath)
+                              if(!isAdmin) return;
+                              if(!window.confirm('"'+ss.name+'" sub-step locked hai.\nAdmin ke roop me untick karein?')) return;
                               newDone={...done,[ss.id]:false};
                             }else{
                               const uname=currentUser?.name||currentUser?.username||"User";
                               const ts=new Date().toLocaleString("en-IN",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
-                              newDone={...done,[ss.id]:{done:true,by:uname,at:ts}};
+                              newDone={...done,[ss.id]:{done:true,by:uname,at:ts,locked:true}};
                             }
                             onChange(step.id,"subStepsDone",newDone);
                             onLogActivity&&onLogActivity("FMS1",null,step.name,ss.name,isChecked?"Sub-step Unchecked":"Sub-step Checked");
-                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:canEdit?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
+                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:(canEdit&&(!isChecked||isAdmin))?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
                             <div style={{width:16,height:16,borderRadius:4,border:"2px solid "+(isChecked?"#22C55E":C.border),background:isChecked?"#22C55E":"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all 0.15s"}}>
                               {isChecked&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
                             </div>
                             <span style={{flex:1,fontSize:12,color:isChecked?"#166534":C.text,textDecoration:isChecked?"line-through":"none",fontWeight:isChecked?600:400,transition:"all 0.15s"}}>{ss.name}</span>
+                            {isChecked&&<span title={isAdmin?"Locked — Admin click karke untick kar sakta hai":"Locked — tick hone ke baad badla nahi ja sakta"} style={{fontSize:11,flexShrink:0}}>🔒</span>}
                             {doerCtx&&<DoerChip c={doerCtx.c} stage={doerCtx.stage} stepId={step.id} subId={ss.id} canSet={doerCtx.canSet} onSet={doerCtx.onSet}/>}
                             {isChecked&&subBy&&(
                               <span style={{fontSize:10,fontWeight:600,color:"#166534",background:"#DCFCE7",padding:"2px 8px",borderRadius:20,whiteSpace:"nowrap",flexShrink:0}}>
@@ -1502,20 +1508,24 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                             if(!canEdit||isLocked) return;
                             let newDone;
                             if(isChecked){
+                              // Tick hua sub-step LOCKED — sirf Admin untick kar sakta hai (confirm ke saath)
+                              if(!isAdmin) return;
+                              if(!window.confirm('"'+ss.name+'" sub-step locked hai.\nAdmin ke roop me untick karein?')) return;
                               newDone={...done,[ss.id]:false};
                             }else{
                               const uname=currentUser?.name||currentUser?.username||"User";
                               const ts=new Date().toLocaleString("en-IN",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
-                              newDone={...done,[ss.id]:{done:true,by:uname,at:ts}};
+                              newDone={...done,[ss.id]:{done:true,by:uname,at:ts,locked:true}};
                             }
                             onChange(selBank,step.id,"subStepsDone",newDone);
                             const bl=(banks[selBank]?.bank||"")+(banks[selBank]?.branch?(" – "+banks[selBank].branch):"");
                             onLogActivity&&onLogActivity("FMS2",bl,step.name,ss.name,isChecked?"Sub-step Unchecked":"Sub-step Checked");
-                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:(canEdit&&!isLocked)?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
+                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:(canEdit&&!isLocked&&(!isChecked||isAdmin))?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
                             <div style={{width:16,height:16,borderRadius:4,border:"2px solid "+(isChecked?"#22C55E":C.border),background:isChecked?"#22C55E":"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all 0.15s"}}>
                               {isChecked&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
                             </div>
                             <span style={{flex:1,fontSize:12,color:isChecked?"#166534":C.text,textDecoration:isChecked?"line-through":"none",fontWeight:isChecked?600:400,transition:"all 0.15s"}}>{ss.name}</span>
+                            {isChecked&&<span title={isAdmin?"Locked — Admin click karke untick kar sakta hai":"Locked — tick hone ke baad badla nahi ja sakta"} style={{fontSize:11,flexShrink:0}}>🔒</span>}
                             {doerCtx&&<DoerChip c={doerCtx.c} stage="f2" stepId={step.id} subId={ss.id} canSet={doerCtx.canSet} onSet={doerCtx.onSet}/>}
                             {isChecked&&subBy&&(
                               <span style={{fontSize:10,fontWeight:600,color:"#166534",background:"#DCFCE7",padding:"2px 8px",borderRadius:20,whiteSpace:"nowrap",flexShrink:0}}>
@@ -2145,6 +2155,7 @@ function DocUploadPage({cases,currentUser}){
 const DEFAULT_TEAM_CFG={...{"levels": ["Team Leader", "Assistant", "Sr. Article", "Jr. Article", "Doc. Assistant", "Search & Valuation", "Field Staff"], "teams": ["I - Danesh Sir", "II - Danesh Sir", "III - Mustaqueem Sir", "IV - Anubhuti Ma'am", "V - Pulkit Sir"], "members": {"I - Danesh Sir": {"Team Leader": "Danesh Sir", "Assistant": "Aanya Agrawal", "Sr. Article": "Khusal Kotak–Article", "Jr. Article": "Surykant Rathore", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "II - Danesh Sir": {"Team Leader": "Danesh Sir", "Assistant": "Yes Jain", "Sr. Article": "Abhimanyu Agrawal", "Jr. Article": "Surykant Rathore", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "III - Mustaqueem Sir": {"Team Leader": "Mustaqueem Sir", "Assistant": "Yes Sharma", "Sr. Article": "Mridul Tejwani-Article", "Jr. Article": "Rohit Shankar sahu", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "IV - Anubhuti Ma'am": {"Team Leader": "Anubhuti Maam", "Assistant": "Gungun Mishra", "Sr. Article": "Krishna Agrawal", "Jr. Article": "", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "V - Pulkit Sir": {"Team Leader": "Pulkit Sir", "Assistant": "Pulkit Sir", "Sr. Article": "Pulkit Sir", "Jr. Article": "Pulkit Sir", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Pulkit Sir", "Field Staff": "Pulkit Sir"}}, "tasks": [{"name": "Primary Checklist Issue", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Primary Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Secondary Checklist Issue", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Secondary Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue -1", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC1 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue - 2", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC2 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue- 3", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC3 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue- 4", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC4 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparation of Set (Soft Copy)", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Dharni Verma - PC"}}, {"name": "Preparation of Set (Hard copy)", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Dharni Verma - PC"}}, {"name": "One Pager", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Submit Set to the Bank", "map": "", "doers": {"I - Danesh Sir": "Khemraj", "II - Danesh Sir": "Khemraj", "III - Mustaqueem Sir": "Khemraj", "IV - Anubhuti Ma'am": "Khemraj", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Receiving copy (Set)", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Project Report / CMA Preparation", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Review DPR / CMA by Team Head", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Confirmation DPR / CMA by Client", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Sent DPR / CMA to Bank", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparation of Board Note", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "prepration of Loan Application Form", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Initiate The Process of Search Report", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft Copy of Search Report", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Finalise and Obatin Complete Legal Search of Primary and Collateral", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Initiate the process of Valuation Report", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft Valuation Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Complete Valuation of Primary and Collateral Property", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Assign TEV consultant and Obtain Quotation", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Confirmation of Quotation and Sending Primary Documents (TEV)", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft TEV Report and Review of Report With Comments on changes", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Final TEV Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Assign Consultant and provide information as per Checklist for DDR and ROC Search", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain DDR Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain ROC Search Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparing Query Reply Format and Collecting Initial Documents with Reply", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Review Query by team Head and final Preparation", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Submit Query to bank with all documents", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Sanction Letter and Prepare Summary", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Discussion with Clients and Banks on sanction Terms", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Accept Sanction Letter and Prepare Amendment Letter for Revision of Terms", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Complete Documentation as per Sanction Letter", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Ensure Completion of Pre Disbursement Condition as mentioned in Sanction Letter", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Disbursement of Term Loan", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}]},
   phones:{},
   sheetDoer:true,          // step shuru hone par Sheet ke Doer column me doer naam
+  logDoer:true,            // Log sheet me "Doer Assigned" rows (column J = Doer)
   completeDoer:"assigned", // step complete par Sheet Doer: "assigned" (matrix doer) | "user" (mark done karne wala, purana)
   wa:{enabled:false,productId:"",phoneId:"",token:"",
     template:"🔔 *New Task Assigned*\n\nDear {doer},\n\n*Task:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nPlease start this task at the earliest.\n— RMA FINANCE"},
@@ -2291,12 +2302,13 @@ async function processDoerEvents(prev,next){
     ensureTeamListener();
     const cfg=getTeamCfg();const wa=cfg.wa||{};
     const waOn=!!(wa.enabled&&wa.productId&&wa.phoneId&&wa.token);
-    if(!waOn&&cfg.sheetDoer===false) return;
+    const logOn=cfg.logDoer!==false;
+    if(!waOn&&cfg.sheetDoer===false&&!logOn) return;
     const evs=detectDoerEvents(prev,next,getFms1Steps(),getFms2Steps());
     if(!evs.length) return;
     if(evs.length>12){appendWaLog({status:"SKIPPED",client:next.clientName||"",note:"Bulk change ("+evs.length+" steps ek saath) — anti-spam, koi message nahi"});return;}
     const team=caseTeam(next,cfg);
-    const groups={};
+    const groups={};const logRows=[];
     evs.forEach(ev=>{
       const r=ev.sub?resolveDoer(next,cfg,ev.stage,ev.step.id,ev.sub.id):resolveDoer(next,cfg,ev.stage,ev.step.id,null);
       const doer=r.name||(ev.sub?resolveDoer(next,cfg,ev.stage,ev.step.id,null).name:"");
@@ -2306,6 +2318,11 @@ async function processDoerEvents(prev,next){
         sendToRawDataSheet(ev.stage==="f1"?"FMS1_UPDATE":"FMS2_UPDATE",{clientJobCode:next.clientJobCode,stepNumber:ev.step.id,doer,bankLabel:bank,_doerFixed:true})
           .then(x=>{if(x&&x.success===false)console.warn("Sheet doer update failed:",x.error);});
       }
+      // Log sheet: "Doer Assigned" row (har project+bank+step+sub-step sirf ek baar)
+      if(logOn&&doer) logRows.push({key:"L|"+ev.stage+"|"+(ev.bi!=null?ev.bi:"-")+"|"+ev.step.id+"|"+(ev.sub?ev.sub.id:"-"),entry:{
+        timestamp:new Date().toLocaleString("en-IN"),clientJobCode:next.clientJobCode||next.id||"",caseId:next.id,clientName:next.clientName||"",
+        fmsStage:ev.stage==="f1"?"FMS1":"FMS2",bankLabel:bank,stepName:ev.step.name,subStepName:ev.sub?ev.sub.name:"",
+        action:"Doer Assigned",user:((window.__FMS_CURRENT_USER__||{}).name)||((window.__FMS_CURRENT_USER__||{}).username)||"",doer}});
       if(!waOn) return;
       const task=ev.sub?ev.sub.name:ev.step.name;
       const gk=_nk(doer)+"|"+ev.stage+"|"+ev.step.id+"|"+(ev.sub?ev.sub.id:"-");
@@ -2313,6 +2330,10 @@ async function processDoerEvents(prev,next){
       if(bank) g.banks.push(bank);
       g.keys.push(ev.stage+"|"+(ev.bi!=null?ev.bi:"-")+"|"+ev.step.id+"|"+(ev.sub?ev.sub.id:"-"));
     });
+    if(logRows.length){
+      try{const fresh=await claimWaKeys(next.id,logRows.map(x=>x.key));logRows.filter(x=>fresh.includes(x.key)).forEach(x=>sendLogToSheet(x.entry));}
+      catch(e){console.warn("Doer Assigned log failed:",e);}
+    }
     if(!waOn) return;
     for(const g of Object.values(groups)){
       const base={client:next.clientName||"",code:next.clientJobCode||"",task:g.task,step:"Step "+g.step.id+" – "+g.step.name,team};
@@ -2330,6 +2351,23 @@ async function processDoerEvents(prev,next){
       });
     }
   }catch(e){console.error("Doer notify failed:",e);}
+}
+// Log row ka doer: sub-step ho to uska, warna step ka (complete wala rule)
+function _logDoerFor(entry){
+  const stage=entry.fmsStage==="FMS1"?"f1":entry.fmsStage==="FMS2"?"f2":"";
+  if(!stage||!entry.stepName) return "";
+  const cfg=getTeamCfg();
+  const cases=((window.__FMS_FIREBASE__||{}).cases)||[];
+  const c=cases.find(x=>(entry.caseId&&x.id===entry.caseId)||(_nk(x.clientJobCode)&&_nk(x.clientJobCode)===_nk(entry.clientJobCode)));
+  if(!c) return "";
+  const step=(stage==="f1"?getFms1Steps():getFms2Steps()).find(s=>_nk(s.name)===_nk(entry.stepName));
+  if(!step) return "";
+  if(entry.subStepName){
+    const ss=(step.subSteps||[]).find(x=>_nk(x.name)===_nk(entry.subStepName));
+    if(ss){const r=resolveDoer(c,cfg,stage,step.id,ss.id);if(r.name)return r.name;}
+    return resolveDoer(c,cfg,stage,step.id,null).name||"";
+  }
+  return completionDoer(c,cfg,stage,step);
 }
 // sendToRawDataSheet ke liye: step complete par Sheet Doer = assigned doer
 function _completionDoerFor(type,payload){
@@ -2573,6 +2611,8 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
             </div></div>
           <div><label style={lbl}>Sheet Doer column — step shuru hone par</label>
             <select style={sel} value={cfg.sheetDoer===false?"off":"on"} onChange={e=>upd(c=>{c.sheetDoer=e.target.value==="on";return c;})}><option value="on">Doer naam likho (ON)</option><option value="off">Mat likho (OFF)</option></select></div>
+          <div><label style={lbl}>Log sheet — "Doer Assigned" rows</label>
+            <select style={sel} value={cfg.logDoer===false?"off":"on"} onChange={e=>upd(c=>{c.logDoer=e.target.value==="on";return c;})}><option value="on">Har naye kaam ki row (ON)</option><option value="off">Mat bhejo (OFF)</option></select></div>
           <div><label style={lbl}>Sheet Doer column — step complete par</label>
             <select style={sel} value={cfg.completeDoer==="user"?"user":"assigned"} onChange={e=>upd(c=>{c.completeDoer=e.target.value;return c;})}><option value="assigned">Assigned doer (matrix)</option><option value="user">Mark Done karne wala user (purana)</option></select></div>
         </div>
@@ -10204,8 +10244,13 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
     const cur=(t.stage==="FMS1"?(c.fms1||{})[stepId]:((c.bankFms2||{})[t.bankIdx]||{})[stepId])||{};
     const done=cur.subStepsDone||{};
     const isChecked=isSubStepOn(done[ss.id]);
+    // Tick hua sub-step LOCKED — sirf Admin untick (confirm ke saath)
+    if(isChecked){
+      if(currentUser?.role!=="admin"){showToast("Sub-step is locked — Contact Admin.",false);return;}
+      if(!window.confirm('"'+ss.name+'" sub-step locked hai.\nAdmin ke roop me untick karein?')) return;
+    }
     const ts=new Date().toLocaleString("en-IN",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
-    const val=isChecked?false:{done:true,by:uname,at:ts};
+    const val=isChecked?false:{done:true,by:uname,at:ts,locked:true};
     const k=t.key+"|"+ss.id;setBusyKey(k);
     try{
       if(t.stage==="FMS1"){
@@ -10319,7 +10364,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                         {subs.map(ss=>{
                           const entry=sd[ss.id];const on=isSubStepOn(entry);
                           const by=(entry&&entry!==true&&entry.by)||"";const at=(entry&&entry!==true&&entry.at)||"";
-                          const can=canEdit&&t.d.locked!==true;const sBusy=busyKey===t.key+"|"+ss.id;
+                          const can=canEdit&&t.d.locked!==true&&(!on||currentUser?.role==="admin"); // tick hua sub-step locked (Admin hi untick)const sBusy=busyKey===t.key+"|"+ss.id;
                           return(
                             <div key={ss.id} onClick={()=>{if(can&&!busyKey)toggleSub(t,ss);}}
                               style={{display:"flex",alignItems:"center",gap:9,padding:"6px 9px",borderRadius:7,background:on?"#F0FDF4":"#fff",border:"1px solid "+(on?"#86EFAC":"#E5E7EB"),cursor:can?"pointer":"default",opacity:sBusy?0.5:1}}>
@@ -10327,6 +10372,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                                 {on&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
                               </div>
                               <span style={{flex:1,fontSize:12,color:on?"#166534":C.text,textDecoration:on?"line-through":"none",fontWeight:on?600:400}}>{ss.name}</span>
+                              {on&&<span title={currentUser?.role==="admin"?"Locked — Admin click karke untick kar sakta hai":"Locked — tick hone ke baad badla nahi ja sakta"} style={{fontSize:11,flexShrink:0}}>🔒</span>}
                               <DoerChip c={t.c} stage={t.stage==="FMS1"?"f1":"f2"} stepId={t.step.id} subId={ss.id} canSet={canEdit} onSet={(k,n)=>onSaveCase({...((cases||[]).find(x=>x.id===t.c.id)||t.c),doerOverride:_setDoerOverride((cases||[]).find(x=>x.id===t.c.id)||t.c,k,n)})}/>
                               {on&&by&&<span style={{fontSize:10,fontWeight:600,color:"#166534",background:"#DCFCE7",padding:"2px 8px",borderRadius:20,whiteSpace:"nowrap"}}>{by}{at?" · "+at:""}</span>}
                             </div>
