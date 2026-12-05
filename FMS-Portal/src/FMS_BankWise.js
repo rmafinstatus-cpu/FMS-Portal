@@ -2165,6 +2165,22 @@ function useTeamCfg(){
 }
 const saveTeamCfg=async(cfg)=>{await _fsSetDoc(_fsDoc(_fbDb,"settings",TEAM_DOC),JSON.parse(JSON.stringify(cfg)));};
 // -- Resolve ----------------------------------------------------------
+// Kaam ka doer kisi team ke liye: manual (Doer Matrix dropdown) → warna Level se Team Hierarchy ka member
+function taskDoer(task,cfg,team){
+  if(!task||!team) return "";
+  const man=String((task.doers||{})[team]||"").trim();
+  if(man) return man;
+  return task.level?String(((cfg.members||{})[team]||{})[task.level]||"").trim():"";
+}
+// Level auto-detect: jis level ke members zyada teams me is kaam ke doer se match karein
+function inferTaskLevel(task,cfg){
+  let best="",bestN=0;
+  (cfg.levels||[]).forEach(lv=>{
+    let n=0;(cfg.teams||[]).forEach(tm=>{const d=_nk((task.doers||{})[tm]),m=_nk(((cfg.members||{})[tm]||{})[lv]);if(d&&m&&d===m)n++;});
+    if(n>bestN){bestN=n;best=lv;}
+  });
+  return best;
+}
 function caseTeam(c,cfg){const k=_nk(c&&(c.doerTeam||c.assistant));return k?((cfg.teams||[]).find(x=>_nk(x)===k)||""):"";}
 const doerKey=(stage,stepId,subId)=>stage+":"+stepId+":"+(subId==null||subId===""?"-":subId);
 function resolveDoer(c,cfg,stage,stepId,subId){
@@ -2174,7 +2190,8 @@ function resolveDoer(c,cfg,stage,stepId,subId){
   const team=caseTeam(c,cfg);
   const task=(cfg.tasks||[]).find(t=>t.map===key);
   if(!team) return {name:"",src:"noteam",key,task:task&&task.name};
-  if(task&&task.doers&&task.doers[team]) return {name:task.doers[team],src:"matrix",key,task:task.name};
+  const _td=taskDoer(task,cfg,team);
+  if(_td) return {name:_td,src:"matrix",key,task:task.name};
   return {name:"",src:task?"empty":"nomap",key,task:task&&task.name};
 }
 // Step ka "abhi ka" doer = pehla adhoora sub-step (uska doer na ho to step-level)
@@ -2375,6 +2392,13 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
   const teams=cfg.teams||[],levels=cfg.levels||[];
   const stepOpts=useMemo(()=>{const o=[];[["f1",fms1Steps||[],"FMS1"],["f2",fms2Steps||[],"FMS2"]].forEach(([st,arr,lb])=>arr.forEach(s=>{o.push({k:doerKey(st,s.id,null),l:lb+" · S"+s.id+" "+s.name+" (whole step)"});(s.subSteps||[]).forEach(ss=>o.push({k:doerKey(st,s.id,ss.id),l:"   S"+s.id+" › "+ss.name}));}));return o;},[fms1Steps,fms2Steps]);
   const unmapped=(cfg.tasks||[]).filter(t=>!t.map||!stepOpts.some(o=>o.k===t.map)).length;
+  // Team Hierarchy se: team ke members (level ke saath), ek naam ek baar
+  const teamMembers=(tm)=>{const out=[];const seen=new Set();levels.forEach(lv=>{const n=String(((cfg.members||{})[tm]||{})[lv]||"").trim();if(n&&!seen.has(_nk(n))){seen.add(_nk(n));out.push({n,lv});}});return out;};
+  const filledCount=(t)=>teams.filter(tm=>taskDoer(t,cfg,tm)).length;
+  // Level set karo: jo manual naam ab Level se hi aa raha hai use "Auto" kar do (hierarchy badle to apne aap update)
+  const setTaskLevel=(c,i,lv)=>{const t=c.tasks[i];t.level=lv;const d={...(t.doers||{})};
+    (c.teams||[]).forEach(tm=>{const auto=lv?String(((c.members||{})[tm]||{})[lv]||"").trim():"";if(auto&&_nk(d[tm])===_nk(auto))delete d[tm];});t.doers=d;};
+  const noLevel=(cfg.tasks||[]).filter(t=>!t.level).length;
   const allNames=[...new Set([...Object.values(cfg.members||{}).flatMap(m=>Object.values(m||{})),...(cfg.tasks||[]).flatMap(t=>Object.values(t.doers||{}))].map(x=>String(x||"").trim()).filter(Boolean))].sort();
   const importPaste=()=>{
     const rows=paste.split(/\r?\n/).map(l=>l.split("\t").map(x=>x.replace(/\s+/g," ").replace(/^"|"$/g,"").trim()));
@@ -2382,9 +2406,9 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
     if(hdr<0){alert("Header row nahi mili — pehli line me team naam (I - Danesh Sir …) hone chahiye.");return;}
     const cols=rows[hdr].slice(1).map(x=>teams.find(t=>_nk(t)===_nk(x))||"");
     const old=cfg.tasks||[];
-    const tasks=rows.slice(hdr+1).filter(r=>r[0]).map(r=>{const prevT=old.find(t=>_nk(t.name)===_nk(r[0]));const doers={};cols.forEach((t,i)=>{if(t)doers[t]=r[i+1]||"";});return {name:r[0],map:prevT?prevT.map:"",doers};});
+    const tasks=rows.slice(hdr+1).filter(r=>r[0]).map(r=>{const prevT=old.find(t=>_nk(t.name)===_nk(r[0]));const doers={};cols.forEach((t,i)=>{if(t&&r[i+1])doers[t]=r[i+1];});return {name:r[0],map:prevT?prevT.map:"",level:prevT?(prevT.level||""):"",doers};});
     if(!tasks.length){alert("Koi kaam nahi mila.");return;}
-    upd(c=>{c.tasks=autoMapTasks(tasks,fms1Steps,fms2Steps);return c;});setPaste("");setMsg("✓ "+tasks.length+" kaam import hue — Save karein");
+    upd(c=>{c.tasks=autoMapTasks(tasks,fms1Steps,fms2Steps);c.tasks.forEach((t,i)=>{const lv=t.level||inferTaskLevel(t,c);if(lv)setTaskLevel(c,i,lv);});return c;});setPaste("");setMsg("✓ "+tasks.length+" kaam import hue — Save karein");
   };
   const testSend=async()=>{
     const to=waPhone(tst.to);if(!to){setTst(p=>({...p,st:"⚠ Valid number daalein"}));return;}
@@ -2393,7 +2417,7 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
     catch(e){setTst(p=>({...p,st:"⚠ "+e.message}));}
   };
   const card={background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",border:"1px solid #E3EAF4",padding:20,marginBottom:16};
-  const th={fontSize:11,fontWeight:800,color:"#475569",background:"#F1F5F9",padding:"8px 10px",textAlign:"left",position:"sticky",top:0,whiteSpace:"nowrap",borderBottom:"1px solid #E2E8F0"};
+  const th={fontSize:11,fontWeight:800,color:"#475569",background:"#F1F5F9",padding:"10px 10px",textAlign:"left",position:"sticky",top:0,zIndex:1,whiteSpace:"nowrap",borderBottom:"2px solid #E2E8F0",textTransform:"uppercase",letterSpacing:"0.3px"};
   const td={padding:"5px 8px",borderBottom:"1px solid #F1F5F9",verticalAlign:"middle"};
   const cin={...inp,padding:"6px 8px",fontSize:12};
   const TABS=[["matrix","Doer Matrix"],["hier","Team Hierarchy"],["phones","WhatsApp Numbers"],["wa","WhatsApp (Maytapi)"],["log","Message Log"]];
@@ -2414,25 +2438,72 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
 
       {tab==="matrix"&&<div style={card}>
         <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:12}}>
-          <div style={{fontSize:12,color:C.muted,flex:1,minWidth:260}}>Har kaam ko portal ke step / sub-step se map karein (Step Settings ke naam). Team column me us team ka doer. <strong>{unmapped}</strong> kaam abhi map nahi hain — unka doer project me nahi dikhega.</div>
+          <div style={{fontSize:12,color:C.muted,flex:1,minWidth:260,lineHeight:1.6}}>Har kaam ko step / sub-step se map karein aur <strong>Level</strong> chunein — har team me us level ka member (Team Hierarchy se) <strong>apne aap doer</strong> ban jaata hai. Kisi team ke liye alag chahiye to dropdown se badlein.
+            <span style={{display:"inline-flex",gap:6,marginLeft:6,flexWrap:"wrap"}}>
+              <span style={{fontSize:10,fontWeight:700,padding:"1px 8px",borderRadius:20,background:"#F0F9FF",border:"1px solid #BAE6FD",color:"#0369A1"}}>Auto (Level se)</span>
+              <span style={{fontSize:10,fontWeight:700,padding:"1px 8px",borderRadius:20,background:"#F5F3FF",border:"1px solid #DDD6FE",color:"#6D28D9"}}>Manual</span>
+              <span style={{fontSize:10,fontWeight:700,padding:"1px 8px",borderRadius:20,background:"#FFFBEB",border:"1px solid #FCD34D",color:"#B45309"}}>Not in team / unmapped</span>
+              <span style={{fontSize:10,fontWeight:700,padding:"1px 8px",borderRadius:20,background:"#F8FAFC",border:"1px solid #E2E8F0",color:"#94A3B8"}}>Empty</span>
+            </span>
+            {unmapped>0&&<div style={{color:"#B45309",fontWeight:600}}>{unmapped} kaam abhi map nahi hain — unka doer project me nahi dikhega.</div>}
+          </div>
           <button style={{...btn("outline"),fontSize:12}} onClick={()=>upd(c=>{c.tasks=autoMapTasks(c.tasks||[],fms1Steps,fms2Steps);return c;})}>⚡ Auto-map by name</button>
+          <button style={{...btn("outline"),fontSize:12}} title="Har kaam ka Level maujooda doer naamon se pehchano (sirf jinka Level khaali hai)"
+            onClick={()=>upd(c=>{(c.tasks||[]).forEach((t,i)=>{if(!t.level){const lv=inferTaskLevel(t,c);if(lv)setTaskLevel(c,i,lv);}});return c;})}>⚡ Auto-detect levels{noLevel?" ("+noLevel+")":""}</button>
           <button style={{...btn("outline"),fontSize:12}} onClick={()=>upd(c=>{c.tasks=[...(c.tasks||[]),{name:"New task",map:"",doers:{}}];return c;})}>+ Add task</button>
         </div>
         <div style={{overflow:"auto",maxHeight:"62vh",border:"1px solid #E2E8F0",borderRadius:10}}>
           <table style={{borderCollapse:"collapse",width:"100%",fontSize:12}}>
-            <thead><tr><th style={th}>#</th><th style={th}>Kaam (Task)</th><th style={th}>Portal Step / Sub-step</th>{teams.map(t=><th key={t} style={th}>{t}</th>)}<th style={th}></th></tr></thead>
+            <thead><tr>
+              <th style={{...th,width:36,textAlign:"center"}}>#</th>
+              <th style={{...th,left:0,zIndex:2}}>Kaam (Task)</th>
+              <th style={th}>Portal Step / Sub-step</th>
+              <th style={{...th,minWidth:150}} title="Is level ka member har team me apne aap doer">Level (auto doer)</th>
+              {teams.map(t=>{const lead=((cfg.members||{})[t]||{})["Team Leader"]||"";return(
+                <th key={t} style={{...th,minWidth:170}}>
+                  <div style={{fontSize:11,fontWeight:800,color:"#1E3A8A"}}>{t}</div>
+                  <div style={{fontSize:10,fontWeight:600,color:"#64748B",textTransform:"none",marginTop:2}}>{teamMembers(t).length} members{lead?" · TL: "+lead:""}</div>
+                </th>);})}
+              <th style={{...th,width:36}}></th>
+            </tr></thead>
             <tbody>{(cfg.tasks||[]).map((t,i)=>{const ok=t.map&&stepOpts.some(o=>o.k===t.map);return(
-              <tr key={i} style={{background:ok?"#fff":"#FFFBEB"}}>
-                <td style={{...td,color:C.muted}}>{i+1}</td>
-                <td style={td}><input style={{...cin,minWidth:220}} value={t.name} onChange={e=>upd(c=>{c.tasks[i].name=e.target.value;return c;})}/></td>
+              <tr key={i} style={{background:ok?(i%2?"#FBFCFE":"#fff"):"#FFFBEB"}}>
+                <td style={{...td,color:"#94A3B8",textAlign:"center",fontWeight:700,fontSize:11}}>{i+1}</td>
+                <td style={td}><div style={{display:"flex",alignItems:"center",gap:6}}>
+                  <input style={{...cin,minWidth:230,fontWeight:600}} value={t.name} onChange={e=>upd(c=>{c.tasks[i].name=e.target.value;return c;})}/>
+                  <span title="Kitni teams me doer set hai" style={{fontSize:10,fontWeight:800,whiteSpace:"nowrap",padding:"2px 7px",borderRadius:20,background:filledCount(t)===teams.length?"#DCFCE7":"#F1F5F9",color:filledCount(t)===teams.length?"#166534":"#64748B"}}>{filledCount(t)}/{teams.length}</span>
+                </div></td>
                 <td style={td}><select style={{...cin,minWidth:240,borderColor:ok?"#BBF7D0":"#FCD34D"}} value={ok?t.map:""} onChange={e=>upd(c=>{c.tasks[i].map=e.target.value;return c;})}>
                   <option value="">— Not mapped —</option>{stepOpts.map(o=><option key={o.k} value={o.k}>{o.l}</option>)}</select></td>
-                {teams.map(tm=><td key={tm} style={td}><input list={"tdm_"+_nk(tm)} style={{...cin,minWidth:140}} value={(t.doers||{})[tm]||""} onChange={e=>upd(c=>{c.tasks[i].doers={...(c.tasks[i].doers||{}),[tm]:e.target.value};return c;})}/></td>)}
+                <td style={td}>
+                  <select value={t.level||""} onChange={e=>upd(c=>{setTaskLevel(c,i,e.target.value);return c;})}
+                    style={{...cin,minWidth:140,height:32,fontWeight:t.level?700:400,color:t.level?"#3730A3":"#94A3B8",background:t.level?"#EEF2FF":"#F8FAFC",borderColor:t.level?"#C7D2FE":"#E2E8F0"}}>
+                    <option value="">— No level —</option>
+                    {levels.map(lv=><option key={lv} value={lv}>{lv}</option>)}
+                  </select>
+                </td>
+                {teams.map(tm=>{
+                  const man=String((t.doers||{})[tm]||"").trim();
+                  const auto=t.level?String(((cfg.members||{})[tm]||{})[t.level]||"").trim():"";
+                  const eff=man||auto;
+                  const mem=teamMembers(tm);
+                  const inTeam=!man||mem.some(m=>_nk(m.n)===_nk(man));
+                  const isManual=!!man&&_nk(man)!==_nk(auto);
+                  const st=!eff?{c:"#94A3B8",b:"#F8FAFC",bd:"#E2E8F0"}:!inTeam?{c:"#B45309",b:"#FFFBEB",bd:"#FCD34D"}:isManual?{c:"#6D28D9",b:"#F5F3FF",bd:"#DDD6FE"}:{c:"#0F172A",b:"#F0F9FF",bd:"#BAE6FD"};
+                  return(
+                  <td key={tm} style={td}>
+                    <select value={isManual||!inTeam?man:""} onChange={e=>upd(c=>{const d={...(c.tasks[i].doers||{})};if(e.target.value&&_nk(e.target.value)!==_nk(auto))d[tm]=e.target.value;else delete d[tm];c.tasks[i].doers=d;return c;})}
+                      title={eff?(eff+(isManual?" — manual (is team ke liye)":auto?" — auto ("+t.level+")":"")+(inTeam?"":" — Team Hierarchy me nahi")):"Doer chunein"}
+                      style={{...cin,minWidth:165,height:32,cursor:"pointer",fontWeight:eff?600:400,color:st.c,background:st.b,borderColor:st.bd}}>
+                      <option value="">{auto?"Auto: "+auto:t.level?"Auto: — ("+t.level+" khaali)":"— Select doer —"}</option>
+                      {mem.map(m=><option key={m.n} value={m.n}>{m.n}  ·  {m.lv}</option>)}
+                      {!inTeam&&<option value={man}>{man} (not in team)</option>}
+                    </select>
+                  </td>);})}
                 <td style={td}><button title="Remove" onClick={()=>upd(c=>{c.tasks.splice(i,1);return c;})} style={{...btn("ghost"),padding:"4px 8px",color:"#B91C1C"}}>✕</button></td>
               </tr>);})}</tbody>
           </table>
         </div>
-        {teams.map(tm=><datalist key={tm} id={"tdm_"+_nk(tm)}>{[...new Set([...Object.values((cfg.members||{})[tm]||{}),...allNames])].filter(Boolean).map(n=><option key={n} value={n}/>)}</datalist>)}
         <details style={{marginTop:14}}>
           <summary style={{fontSize:12,fontWeight:700,color:C.primary,cursor:"pointer"}}>Google Sheet se paste karke update karein</summary>
           <div style={{fontSize:11,color:C.muted,margin:"8px 0"}}>Sheet me "Steps | I - Danesh Sir | II - Danesh Sir …" wala hissa copy karke yahan paste karein. Purani mapping naam se bani rahegi.</div>
@@ -2443,7 +2514,7 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
 
       {tab==="hier"&&<div style={card}>
         <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:12}}>
-          <div style={{fontSize:12,color:C.muted,flex:1}}>Team-wise hierarchy levels. Doer dropdown me pehle us team ke members aate hain.</div>
+          <div style={{fontSize:12,color:C.muted,flex:1,lineHeight:1.6}}>Team-wise hierarchy. Doer Matrix me jis kaam ka <strong>Level</strong> (jaise Jr. Article) set hai, har team me us level ka member <strong>apne aap doer</strong> ban jaata hai — yahan naam badlo, sab kaamon me update.</div>
           <button style={{...btn("outline"),fontSize:12}} onClick={()=>{const n=prompt("New level name (e.g. Article):");if(n&&n.trim())upd(c=>{if(!c.levels.includes(n.trim()))c.levels.push(n.trim());return c;});}}>+ Add level</button>
           <button style={{...btn("outline"),fontSize:12}} onClick={()=>{const n=prompt("New team name (e.g. VI - Name Sir):");if(n&&n.trim())upd(c=>{if(!c.teams.includes(n.trim())){c.teams.push(n.trim());c.members[n.trim()]={};}return c;});}}>+ Add team</button>
         </div>
