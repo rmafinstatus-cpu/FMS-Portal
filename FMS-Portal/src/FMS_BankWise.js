@@ -419,6 +419,44 @@ async function sendToRawDataSheet(type, payload, _isRetry) {
   }
 }
 
+// -- JOB CODE RECOVERY ---------------------------------------------------
+// RAW_DATA ka jawab beech me kho jaaye (CORS / network / script slow) to row sheet me
+// ban chuki hoti hai par Job Code portal tak nahi aata. Ye halka "lookup" request
+// (lock ke bina, nayi row NAHI banata) script se wahi Job Code wapas maangta hai.
+async function lookupJobCode(caseId, info) {
+  const r = await sendToRawDataSheet("RAW_DATA_LOOKUP", { submissionId: caseId, clientName: (info&&info.clientName)||"", projectName: (info&&info.projectName)||"", teamLeader: (info&&info.teamLeader)||"" });
+  return r && r.success && r.clientJobCode ? r.clientJobCode : "";
+}
+async function recoverJobCode(caseId, info, delaysSec) {
+  for (const d of (delaysSec || [10, 20, 40, 80, 160])) {
+    await new Promise(r => setTimeout(r, d * 1000));
+    try { const code = await lookupJobCode(caseId, info); if (code) return code; } catch (_) {}
+  }
+  return "";
+}
+
+// Project page: Job Code missing ho to sheet se laane ka button
+function FetchJobCodeBtn({caseData,onCode,canEdit}){
+  const [st,setSt]=useState("");
+  if(!canEdit) return null;
+  const run=async(e)=>{
+    e.stopPropagation();setSt("busy");
+    try{
+      const code=await lookupJobCode(caseData.id,{clientName:caseData.clientName,projectName:caseData.projectName,teamLeader:caseData.teamLeader});
+      if(code){onCode(code);setSt("");}
+      else setSt("RAW DATA me ek pakka match nahi mila — Edit All Fields se set karein (ya Apps Script update check karein).");
+    }catch(err){setSt("Failed: "+(err&&err.message?err.message:"try again"));}
+  };
+  return(
+    <div style={{marginTop:6}}>
+      <button type="button" onClick={run} disabled={st==="busy"} style={{fontSize:11,fontWeight:700,color:"#1557A0",background:"#EFF6FF",border:"1px solid #BFDBFE",borderRadius:7,padding:"4px 10px",cursor:st==="busy"?"wait":"pointer",fontFamily:"inherit"}}>
+        {st==="busy"?"Fetching…":"🔄 Fetch Job Code from Sheet"}
+      </button>
+      {st&&st!=="busy"&&<div style={{fontSize:11,color:"#B45309",marginTop:4,fontWeight:500}}>{st}</div>}
+    </div>
+  );
+}
+
 const totalLoan = (la={}) => Object.values(la).reduce((s,v)=>s+(parseFloat(v)||0),0);
 const fmtAmt    = (n) => n.toFixed(2);
 const LOAN_LABELS={termLoan:"TL",cashCredit:"CC",bankGuarantee:"BG",letterOfCredit:"LC",overdraft:"OD",lap:"LAP",sublimitCC:"Sub CC"};
@@ -3553,6 +3591,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                     <div key={item.label} style={{padding:isMob?"10px 12px":"12px 16px",borderRight:cellBR(i),borderBottom:cellBB(i,7),background:"#fff",minWidth:0}}>
                       <div style={{fontSize:10,fontWeight:700,color:"#9CA3AF",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:4}}>{item.label}</div>
                       <div style={{fontSize:isMob?12:13,fontWeight:700,color:item.warn?"#DC2626":C.text,wordBreak:"break-word"}}>{item.val||(item.warn?"⚠ Missing — set it via Edit All Fields":"—")}</div>
+                      {item.warn&&item.label==="CLIENT JOB CODE"&&<FetchJobCodeBtn caseData={data} canEdit={canEdit&&!clientView} onCode={code=>setData(p=>p.clientJobCode?p:{...p,clientJobCode:code})}/>}
                     </div>
                   ))}
                 </div>
@@ -10694,13 +10733,19 @@ const updateProjectStatusCfg = (newCfg) => {
   useEffect(()=>{dashCasesRef.current=cases;},[cases]);
   const dashSyncBusyRef=useRef(false);
   const _dsCfg=projectStatusCfg?.dashSync||{};
-  const _dsUrlsKey=JSON.stringify(_dsCfg.urls||{})+"|"+JSON.stringify(_dsCfg.cols||{})+"|"+(_dsCfg.reportUrl||"")+"|"+(_dsCfg.receivingUrl||"");
+  // Key-order independent (Firestore keys alag order me lautata hai → pehle har sync ke baad timer reset hokar loop banta tha)
+  const _stableJson=(o)=>JSON.stringify(Object.keys(o||{}).sort().map(k=>[k,o[k]]));
+  const _dsUrlsKey=_stableJson(_dsCfg.urls)+"|"+_stableJson(_dsCfg.cols)+"|"+(_dsCfg.reportUrl||"")+"|"+(_dsCfg.receivingUrl||"");
+  const dashLastRunRef=useRef(0);
   useEffect(()=>{
     if(currentUser?.role!=="admin"||!_dsCfg.autoSync||!(dashSyncHasUrls(projectStatusCfg)||(_dsCfg.reportUrl||"").trim()||(_dsCfg.receivingUrl||"").trim())) return;
     const mins=Math.max(2,parseInt(_dsCfg.intervalMin)||10);
     const tick=async()=>{
       if(dashSyncBusyRef.current) return;
       if(!dashCasesRef.current||dashCasesRef.current.length===0) return;
+      // Guard: interval se pehle dobara kabhi nahi (timer reset / remount ho tab bhi)
+      if(Date.now()-dashLastRunRef.current<mins*60000*0.9) return;
+      dashLastRunRef.current=Date.now();
       dashSyncBusyRef.current=true;
       try{
         const res=await runDashStatusSync(dashCasesRef.current,getProjectStatusCfg());
@@ -10821,10 +10866,22 @@ const updateProjectStatusCfg = (newCfg) => {
       bankGuarantee: data.loanAmounts?.bankGuarantee || "", letterOfCredit: data.loanAmounts?.letterOfCredit || "",
       overdraft: data.loanAmounts?.overdraft || "", lap: data.loanAmounts?.lap || "", sublimitCC: data.loanAmounts?.sublimitCC || "",
       attachmentUrl: "",
-    }).then(resp=>{
-      if(resp && resp.success && resp.clientJobCode){
-        firestoreSaveCase({...newCase,clientJobCode:resp.clientJobCode});
-        processDoerEvents(null,{...newCase,clientJobCode:resp.clientJobCode}); // Step 1 shuru → doer
+      submissionId: id, // Job Code recovery + duplicate row se bachav
+    }).then(async resp=>{
+      let code=resp && resp.success && resp.clientJobCode ? resp.clientJobCode : "";
+      // Jawab kho gaya (CORS / network / slow script) → script se Job Code wapas maango (nayi row nahi banti)
+      if(!code){
+        console.warn("RAW DATA response nahi mila — Job Code recovery chalu…");
+        code=await recoverJobCode(id,{clientName:data.clientName,projectName:data.projectName,teamLeader:data.teamLeader});
+        if(!code) console.error("Job Code recover nahi hua — project me 'Fetch Job Code' / Edit All Fields se set karein.");
+      }
+      if(code){
+        // Latest copy pe hi code lagao — beech me hue edits na mitein
+        const latest=(((window.__FMS_FIREBASE__||{}).cases)||[]).find(c=>c.id===id)||newCase;
+        if(!latest.clientJobCode){
+          firestoreSaveCase({...latest,clientJobCode:code});
+          processDoerEvents(null,{...latest,clientJobCode:code}); // Step 1 shuru → doer
+        }
       }
     }).catch(e=>console.error("Sheet webhook (RAW DATA) failed:",e));
   };
