@@ -2385,6 +2385,7 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
   const [tst,setTst]=useState({to:"",st:""});
   const [log,setLog]=useState([]);
   const [showTok,setShowTok]=useState(false);
+  const [editHdr,setEditHdr]=useState(false); // Doer Matrix "Kaam (Task)" header edit
   useEffect(()=>{if(!dirty)setCfg(live);},[live,dirty]);
   useEffect(()=>{if(tab!=="log")return;const un=_fsOnSnapshot(_fsDoc(_fbDb,"settings",WA_LOG_DOC),s=>setLog((s.exists()&&s.data().items)||[]),()=>{});return()=>un();},[tab]);
   const upd=(fn)=>{setCfg(p=>{const n=fn(JSON.parse(JSON.stringify(p)));return n;});setDirty(true);setMsg("");};
@@ -2456,7 +2457,18 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
           <table style={{borderCollapse:"collapse",width:"100%",fontSize:12}}>
             <thead><tr>
               <th style={{...th,width:36,textAlign:"center"}}>#</th>
-              <th style={{...th,left:0,zIndex:2}}>Kaam (Task)</th>
+              <th style={{...th,left:0,zIndex:2}}>
+                {editHdr?(
+                  <input autoFocus defaultValue={cfg.taskHeader||"Kaam (Task)"}
+                    onBlur={e=>{const v=e.target.value.trim();upd(c=>{c.taskHeader=v||"Kaam (Task)";return c;});setEditHdr(false);}}
+                    onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();if(e.key==="Escape")setEditHdr(false);}}
+                    style={{...cin,height:28,fontSize:11,fontWeight:800,textTransform:"uppercase",minWidth:180}}/>
+                ):(
+                  <span onClick={()=>setEditHdr(true)} title="Header ka naam badlein" style={{cursor:"pointer",display:"inline-flex",alignItems:"center",gap:6}}>
+                    {cfg.taskHeader||"Kaam (Task)"}<span style={{fontSize:11,opacity:0.6}}>✏️</span>
+                  </span>
+                )}
+              </th>
               <th style={th}>Portal Step / Sub-step</th>
               <th style={{...th,minWidth:150}} title="Is level ka member har team me apne aap doer">Level (auto doer)</th>
               {teams.map(t=>{const lead=((cfg.members||{})[t]||{})["Team Leader"]||"";return(
