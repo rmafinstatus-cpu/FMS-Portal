@@ -2203,9 +2203,23 @@ const _nk=(s)=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const _teamShared={data:null,subs:new Set(),on:false};
 const _OLD_WA_TPL="🔔 *Naya Kaam Assign Hua*\n\nNamaste {doer},\n\n*Kaam:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nKripya kaam shuru karein.\n— RMA FINANCE";
 const _withTeamDefaults=(d)=>{const x={...DEFAULT_TEAM_CFG,...(d||{})};x.wa={...DEFAULT_TEAM_CFG.wa,...((d&&d.wa)||{})};if(!x.wa.template||x.wa.template===_OLD_WA_TPL)x.wa.template=DEFAULT_TEAM_CFG.wa.template;x.phones={...((d&&d.phones)||{})};return x;};
+const _publishTeamCfg=(raw)=>{_teamShared.data=_withTeamDefaults(raw);_teamShared.subs.forEach(f=>f(_teamShared.data));};
 function ensureTeamListener(){
   if(_teamShared.on) return;_teamShared.on=true;
-  try{_fsOnSnapshot(_fsDoc(_fbDb,"settings",TEAM_DOC),snap=>{_teamShared.data=_withTeamDefaults(snap.exists()?snap.data():null);_teamShared.subs.forEach(f=>f(_teamShared.data));},()=>{});}catch(_){}
+  const start=()=>{
+    try{
+      _fsOnSnapshot(_fsDoc(_fbDb,"settings",TEAM_DOC),
+        snap=>_publishTeamCfg(snap.exists()?snap.data():null),
+        err=>{console.warn("Team & Doers listener error — 5s me dobara:",err&&err.message);setTimeout(start,5000);});
+    }catch(e){setTimeout(start,5000);}
+  };
+  start();
+}
+// Server se taaza config (listener ka intezaar kiye bina)
+async function fetchTeamCfgFresh(){
+  const snap=await _fsGetDoc(_fsDoc(_fbDb,"settings",TEAM_DOC));
+  _publishTeamCfg(snap.exists()?snap.data():null);
+  return getTeamCfg();
 }
 const getTeamCfg=()=>_teamShared.data||_withTeamDefaults(null);
 function useTeamCfg(){
@@ -2213,7 +2227,19 @@ function useTeamCfg(){
   useEffect(()=>{_teamShared.subs.add(setV);ensureTeamListener();setV(getTeamCfg());return()=>{_teamShared.subs.delete(setV);};},[]);
   return v;
 }
-const saveTeamCfg=async(cfg)=>{await _fsSetDoc(_fsDoc(_fbDb,"settings",TEAM_DOC),JSON.parse(JSON.stringify(cfg)));};
+const saveTeamCfg=async(cfg)=>{
+  const clean=JSON.parse(JSON.stringify(cfg));
+  const ref=_fsDoc(_fbDb,"settings",TEAM_DOC);
+  await _fsSetDoc(ref,clean);
+  // Verify: Firestore se wapas padho (har browser / login me yahi aayega)
+  const snap=await _fsGetDoc(ref);
+  const got=snap.exists()?snap.data():null;
+  const w1=(clean.wa||{}),w2=((got&&got.wa)||{});
+  if(!got||w1.productId!==w2.productId||w1.phoneId!==w2.phoneId||w1.token!==w2.token||!!w1.enabled!==!!w2.enabled)
+    throw new Error("Save verify failed — Firestore me data nahi mila. Internet check karke dobara Save karein.");
+  _publishTeamCfg(got);
+  return got;
+};
 // -- Resolve ----------------------------------------------------------
 // Kaam ka doer kisi team ke liye: manual (Doer Matrix dropdown) → warna Level se Team Hierarchy ka member
 function taskDoer(task,cfg,team){
@@ -2464,9 +2490,12 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
   const [showTok,setShowTok]=useState(false);
   const [editHdr,setEditHdr]=useState(false); // Doer Matrix "Kaam (Task)" header edit
   useEffect(()=>{if(!dirty)setCfg(live);},[live,dirty]);
+  // Page khulte hi server se taaza (cache / listener pe nirbhar nahi)
+  const [loadSt,setLoadSt]=useState("loading");
+  useEffect(()=>{let ok=true;fetchTeamCfgFresh().then(()=>{if(ok)setLoadSt("ok");}).catch(e=>{if(ok)setLoadSt("⚠ Server se load nahi hua: "+(e&&e.message?e.message:"")+" — internet check karein");});return()=>{ok=false;};},[]);
   useEffect(()=>{if(tab!=="log")return;const un=_fsOnSnapshot(_fsDoc(_fbDb,"settings",WA_LOG_DOC),s=>setLog((s.exists()&&s.data().items)||[]),()=>{});return()=>un();},[tab]);
   const upd=(fn)=>{setCfg(p=>{const n=fn(JSON.parse(JSON.stringify(p)));return n;});setDirty(true);setMsg("");};
-  const save=async()=>{setBusy(true);setMsg("");try{await (onSaveCfg||saveTeamCfg)(cfg);setDirty(false);setMsg("✓ Saved");}catch(e){setMsg("⚠ "+(e&&e.message?e.message:"Save failed"));}finally{setBusy(false);}};
+  const save=async()=>{setBusy(true);setMsg("");try{const got=await (onSaveCfg||saveTeamCfg)(cfg);if(got)setCfg(_withTeamDefaults(got));setDirty(false);setMsg("✓ Saved & verified — har login / browser me yahi dikhega");}catch(e){setMsg("⚠ "+(e&&e.message?e.message:"Save failed"));}finally{setBusy(false);}};
   const teams=cfg.teams||[],levels=cfg.levels||[];
   const stepOpts=useMemo(()=>{const o=[];[["f1",fms1Steps||[],"FMS1"],["f2",fms2Steps||[],"FMS2"]].forEach(([st,arr,lb])=>arr.forEach(s=>{o.push({k:doerKey(st,s.id,null),l:lb+" · S"+s.id+" "+s.name+" (whole step)"});(s.subSteps||[]).forEach(ss=>o.push({k:doerKey(st,s.id,ss.id),l:"   S"+s.id+" › "+ss.name}));}));return o;},[fms1Steps,fms2Steps]);
   const unmapped=(cfg.tasks||[]).filter(t=>!t.map||!stepOpts.some(o=>o.k===t.map)).length;
@@ -2507,7 +2536,10 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
           <div style={{fontSize:12,color:C.muted,marginTop:3}}>Team-wise kaam ka doer · project me apne aap · Sheet Doer column · doer ko WhatsApp</div>
         </div>
         <span style={{fontSize:11,fontWeight:800,padding:"4px 10px",borderRadius:20,background:cfg.wa&&cfg.wa.enabled?"#DCFCE7":"#F1F5F9",color:cfg.wa&&cfg.wa.enabled?"#166534":"#64748B"}}>WhatsApp {cfg.wa&&cfg.wa.enabled?"ON":"OFF"}</span>
+        {loadSt==="loading"&&<span style={{fontSize:12,color:C.muted}}>Loading saved settings…</span>}
+        {loadSt!=="loading"&&loadSt!=="ok"&&<span style={{fontSize:12,fontWeight:700,color:"#B91C1C"}}>{loadSt}</span>}
         {msg&&<span style={{fontSize:12,fontWeight:700,color:msg.startsWith("✓")?"#166534":"#B91C1C"}}>{msg}</span>}
+        {dirty&&!busy&&<span style={{fontSize:11,fontWeight:700,color:"#B45309"}}>● Unsaved changes</span>}
         <button style={{...btn("primary"),opacity:dirty&&!busy?1:0.5}} disabled={!dirty||busy} onClick={save}><Ic n="save" s={14} c="#fff"/>{busy?" Saving…":" Save"}</button>
       </div>
       <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12}}>
@@ -2637,10 +2669,10 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
           <span style={{fontSize:11,color:C.muted}}>— OFF karte hi koi message nahi jaayega (portal ke baaki WhatsApp se alag)</span>
         </label>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-          <div><label style={lbl}>Maytapi Product ID</label><input style={inp} value={cfg.wa.productId||""} onChange={e=>upd(c=>{c.wa.productId=e.target.value.trim();return c;})}/></div>
-          <div><label style={lbl}>Maytapi Phone ID</label><input style={inp} value={cfg.wa.phoneId||""} onChange={e=>upd(c=>{c.wa.phoneId=e.target.value.trim();return c;})}/></div>
+          <div><label style={lbl}>Maytapi Product ID</label><input style={inp} name="maytapi_product_id" autoComplete="off" data-lpignore="true" value={cfg.wa.productId||""} onChange={e=>upd(c=>{c.wa.productId=e.target.value.trim();return c;})}/></div>
+          <div><label style={lbl}>Maytapi Phone ID</label><input style={inp} name="maytapi_phone_id" autoComplete="off" data-lpignore="true" value={cfg.wa.phoneId||""} onChange={e=>upd(c=>{c.wa.phoneId=e.target.value.trim();return c;})}/></div>
           <div style={{gridColumn:"1 / -1"}}><label style={lbl}>Maytapi API Token</label>
-            <div style={{display:"flex",gap:8}}><input type={showTok?"text":"password"} style={inp} value={cfg.wa.token||""} onChange={e=>upd(c=>{c.wa.token=e.target.value.trim();return c;})}/><button style={{...btn("outline"),fontSize:12}} onClick={()=>setShowTok(x=>!x)}>{showTok?"Hide":"Show"}</button></div></div>
+            <div style={{display:"flex",gap:8}}><input type={showTok?"text":"password"} name="maytapi_api_token" autoComplete="new-password" data-lpignore="true" style={inp} value={cfg.wa.token||""} onChange={e=>upd(c=>{c.wa.token=e.target.value.trim();return c;})}/><button style={{...btn("outline"),fontSize:12}} onClick={()=>setShowTok(x=>!x)}>{showTok?"Hide":"Show"}</button></div></div>
           <div style={{gridColumn:"1 / -1"}}><label style={lbl}>Message template</label>
             <textarea rows={9} style={{...inp,fontFamily:"inherit",fontSize:12}} value={cfg.wa.template||""} onChange={e=>upd(c=>{c.wa.template=e.target.value;return c;})}/>
             <div style={{display:"flex",alignItems:"center",gap:8,marginTop:4}}>
