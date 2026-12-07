@@ -2350,6 +2350,22 @@ async function sendDoerWhatsApp(wa,to,message){
 }
 let _waQueue=Promise.resolve();
 const _queueWa=(fn)=>{_waQueue=_waQueue.then(fn).then(()=>new Promise(r=>setTimeout(r,1500))).catch(()=>{});return _waQueue;};
+// Sheet Doer column likhna — FMS1/FMS2 ki row RAW DATA / RAW DATA2 se thodi der baad banti hai
+// (Form 1 / Bank Submit ke turant baad "row nahi mili"). Isliye sirf us error pe dobara koshish.
+async function sendSheetDoerWithRetry(type,payload){
+  const waits=[0,15,45,120,240];
+  for(let i=0;i<waits.length;i++){
+    if(waits[i]) await new Promise(r=>setTimeout(r,waits[i]*1000));
+    let x=null;
+    try{x=await sendToRawDataSheet(type,{...payload,_doerFixed:true});}catch(_){x=null;}
+    if(x&&x.success!==false) return true;
+    const err=(x&&x.error)||"";
+    const notYet=/nahi mil|not found|no row/i.test(err);
+    if(x&&!notYet){console.warn("Sheet doer update failed:",err);return false;} // dusri galti → retry ka fayda nahi
+    if(i===waits.length-1){console.warn("Sheet doer update failed (retries ke baad):",err||"no response",payload.clientJobCode,payload.bankLabel||"","Step "+payload.stepNumber);return false;}
+  }
+  return false;
+}
 // Dedup claim (transaction jaisa: padho → jo nahi bheje unhe mark karo)
 async function claimWaKeys(caseId,keys){
   const ref=_fsDoc(_fbDb,"settings",WA_SENT_DOC);
@@ -2381,8 +2397,7 @@ async function processDoerEvents(prev,next){
       const bank=ev.bi!=null?_bankLbl(next,ev.bi):"";
       // Sheet Doer column — step-level (jis sub-step/step ka abhi kaam hai uska doer)
       if(cfg.sheetDoer!==false&&doer&&next.clientJobCode){
-        sendToRawDataSheet(ev.stage==="f1"?"FMS1_UPDATE":"FMS2_UPDATE",{clientJobCode:next.clientJobCode,stepNumber:ev.step.id,doer,bankLabel:bank,_doerFixed:true})
-          .then(x=>{if(x&&x.success===false)console.warn("Sheet doer update failed:",x.error);});
+        sendSheetDoerWithRetry(ev.stage==="f1"?"FMS1_UPDATE":"FMS2_UPDATE",{clientJobCode:next.clientJobCode,stepNumber:ev.step.id,doer,bankLabel:bank});
       }
       // Log sheet: "Doer Assigned" row (har project+bank+step+sub-step sirf ek baar)
       if(logOn&&doer) logRows.push({key:"L|"+ev.stage+"|"+(ev.bi!=null?ev.bi:"-")+"|"+ev.step.id+"|"+(ev.sub?ev.sub.id:"-"),entry:{
