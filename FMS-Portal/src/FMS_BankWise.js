@@ -10574,7 +10574,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                         {subs.map(ss=>{
                           const entry=sd[ss.id];const on=isSubStepOn(entry);
                           const by=(entry&&entry!==true&&entry.by)||"";const at=(entry&&entry!==true&&entry.at)||"";
-                          const can=canEdit&&t.d.locked!==true&&(!on||currentUser?.role==="admin"); // tick hua sub-step locked (Admin hi untick)const sBusy=busyKey===t.key+"|"+ss.id;
+                          const can=canEdit&&t.d.locked!==true&&(!on||currentUser?.role==="admin");/* tick hua sub-step locked (Admin hi untick) */const sBusy=busyKey===t.key+"|"+ss.id;
                           return(
                             <div key={ss.id} onClick={()=>{if(can&&!busyKey)toggleSub(t,ss);}}
                               style={{display:"flex",alignItems:"center",gap:9,padding:"6px 9px",borderRadius:7,background:on?"#F0FDF4":"#fff",border:"1px solid "+(on?"#86EFAC":"#E5E7EB"),cursor:can?"pointer":"default",opacity:sBusy?0.5:1}}>
