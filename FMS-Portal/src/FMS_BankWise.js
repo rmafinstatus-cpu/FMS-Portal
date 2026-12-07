@@ -1455,6 +1455,8 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                   </div>
                 </div>
                 <div style={{opacity:isLocked?0.65:1}}><label style={lbl}>Remarks</label><input style={{...inp,opacity:stepCanEdit?1:0.7}} readOnly={!stepCanEdit} value={d.remarks||""} onChange={e=>stepCanEdit&&onChange(step.id,"remarks",e.target.value)} placeholder={stepCanEdit?"Add remarks...":"(Locked)"}/></div>
+                {/* -- Query Record / Reply (Query step) -- */}
+                {docStage&&isQueryStep(step)&&<QueryPanel code={docCode} bank="" bankOptions={[]} canUpload={canEdit}/>}
                 {/* -- Document upload (Report Upload Form ka doc type is step se juda ho to) -- */}
                 {docMap&&docStage&&docMap[docStage+":"+step.id]&&<DocUploadBtn code={docCode} header={docMap[docStage+":"+step.id]} bankLabel="" canUpload={canEdit} uploader={currentUser?.name||currentUser?.username||""}/>}
                 {/* Sub-steps checklist — interactive, tracks kis user ne kab check kiya */}
@@ -1640,6 +1642,8 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                   </div>
                 </div>
                 <div style={{opacity:isLocked?0.65:1}}><label style={lbl}>Remarks</label><input style={{...inp,opacity:stepCanEdit?1:0.7}} readOnly={!stepCanEdit} value={d.remarks||""} onChange={e=>stepCanEdit&&onChange(selBank,step.id,"remarks",e.target.value)} placeholder={stepCanEdit?"Add remarks...":"(Locked)"}/></div>
+                {/* -- Query Record / Reply (Query step) -- */}
+                {isQueryStep(step)&&<QueryPanel code={docCode} bank={(banks[selBank]&&banks[selBank].bank)||""} bankOptions={banks.map(b=>b&&b.bank).filter(Boolean)} canUpload={canEdit}/>}
                 {/* -- Document upload (bank-wise) -- */}
                 {docMap&&docMap["f2:"+step.id]&&<DocUploadBtn code={docCode} header={docMap["f2:"+step.id]} bankLabel={((banks[selBank]&&banks[selBank].bank)||"")+((banks[selBank]&&banks[selBank].branch)?(" – "+banks[selBank].branch):"")} canUpload={canEdit} uploader={currentUser?.name||currentUser?.username||""}/>}
                 {/* -- Sub-steps checklist -- */}
@@ -2143,6 +2147,127 @@ function DocUploadBtn({code,header,bankLabel,canUpload,uploader,compact}){
   );
 }
 
+// -- QUERY RECORD / REPLY (Portal → Form_Record_Responses / Form_Reply_Responses + Query Doc) --
+// Google Forms bhi chalte rahte hain; dono ka data same sheets me. Query ID = sheet ka formula.
+const _qryCache={};
+const isQueryStep=(step)=>/\bquer/i.test(String((step&&step.name)||""));
+async function fetchQueries(code,force){
+  const k=_nk(code);if(!k) return {items:[],docUrl:""};
+  if(_qryCache[k]&&!force) return _qryCache[k];
+  const r=await sendToRawDataSheet("QUERY_LIST",{clientCode:code});
+  if(!r||r.success===false) throw new Error((r&&r.error)||"Queries load nahi hui — webhook / internet check karein.");
+  _qryCache[k]={items:r.items||[],docUrl:r.docUrl||""};
+  return _qryCache[k];
+}
+async function submitQuery(type,{code,file,...rest}){
+  if(!getSheetWebhookUrl()) throw new Error("Sheet Webhook URL is not set (Admin → Sheet Webhook).");
+  if(!code) throw new Error("Client Job Code nahi hai.");
+  if(file&&file.size>DOC_MAX_MB*1024*1024) throw new Error("File is larger than "+DOC_MAX_MB+" MB.");
+  const data=file?await _fileToB64(file):"";
+  const uploadId=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+  const r=await sendToRawDataSheet(type,{uploadId,clientCode:code,fileName:file?file.name:"",mimeType:file?(file.type||"application/octet-stream"):"",data,...rest});
+  if(!r) throw new Error("Webhook se response nahi mila — internet / webhook URL check karein.");
+  if(r.success===false) throw new Error(r.error||"Upload failed.");
+  delete _qryCache[_nk(code)];
+  return r;
+}
+const _todayIso=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+function QueryPanel({code,bank,bankOptions,canUpload,compact}){
+  const [st,setSt]=useState({loading:true,items:[],docUrl:"",err:""});
+  const [allBanks,setAllBanks]=useState(!bank);
+  const [mode,setMode]=useState(null); // {kind:"record"} | {kind:"reply",q}
+  const [form,setForm]=useState({});
+  const [busy,setBusy]=useState(false);
+  const [msg,setMsg]=useState(null);
+  const fileRef=useRef(null);
+  const load=async(force)=>{setSt(p=>({...p,loading:true,err:""}));try{const r=await fetchQueries(code,force);setSt({loading:false,items:r.items,docUrl:r.docUrl,err:""});}catch(e){setSt(p=>({...p,loading:false,err:e.message}));}};
+  useEffect(()=>{if(code&&getSheetWebhookUrl())load(false);else setSt({loading:false,items:[],docUrl:"",err:code?"Sheet Webhook URL is not set.":""});},[code]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{setAllBanks(!bank);},[bank]);
+  if(!code) return <div style={{fontSize:11,color:C.muted,marginTop:10}}>Client Job Code not set — queries cannot be recorded.</div>;
+  const bk=_dsAlnum(bank);
+  const items=st.items.filter(x=>allBanks||!bk||!_dsAlnum(x.bank)||_dsAlnum(x.bank).includes(bk)||bk.includes(_dsAlnum(x.bank)));
+  const pending=items.filter(x=>!x.dateReplied&&!x.replyLink).length;
+  const open=(kind,q)=>{setMsg(null);setMode({kind,q});setForm(kind==="record"?{date:_todayIso(),bank:bank||"",file:null}:{date:_todayIso(),type:"",file:null});if(fileRef.current)fileRef.current.value="";};
+  const submit=async()=>{
+    setBusy(true);setMsg(null);
+    try{
+      const r=mode.kind==="record"
+        ?await submitQuery("QUERY_RECORD",{code,file:form.file,dateRecord:form.date,bankName:(form.bank||"").trim()})
+        :await submitQuery("QUERY_REPLY",{code,file:form.file,queryId:mode.q.queryId,dateReplied:form.date,typeReplied:(form.type||"").trim()});
+      setMsg({ok:true,t:(mode.kind==="record"?"✓ Query recorded"+(r.queryId?" — "+r.queryId:""):"✓ Reply saved — "+r.queryId)+(r.docError?" · ⚠ Doc: "+r.docError:""),doc:r.docUrl,file:r.fileUrl});
+      setMode(null);load(true);
+    }catch(e){setMsg({ok:false,t:"⚠ "+e.message});}
+    finally{setBusy(false);}
+  };
+  const chip=(bg,c,b)=>({fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:20,background:bg,color:c,border:"1px solid "+b,whiteSpace:"nowrap"});
+  const lnk={fontSize:11,fontWeight:700,color:C.primary,textDecoration:"none"};
+  const fin={...inp,padding:"6px 9px",fontSize:12,height:32};
+  return(
+    <div onClick={e=>e.stopPropagation()} style={{marginTop:compact?8:12,border:"1px solid #E0E7FF",borderRadius:10,background:"#FAFBFF",overflow:"hidden"}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"9px 12px",borderBottom:"1px solid #E0E7FF",background:"#F5F7FF"}}>
+        <span style={{fontSize:12,fontWeight:800,color:"#3730A3"}}>📨 Queries</span>
+        <span style={chip("#fff","#475569","#E2E8F0")}>{items.length} total</span>
+        {pending>0&&<span style={chip("#FFFBEB","#B45309","#FCD34D")}>⏳ {pending} pending reply</span>}
+        {st.docUrl&&<a href={st.docUrl} target="_blank" rel="noopener noreferrer" style={{...lnk,marginLeft:4}}>📄 Query Doc</a>}
+        <span style={{flex:1}}/>
+        {bank&&<label style={{fontSize:11,color:C.muted,display:"flex",alignItems:"center",gap:4,cursor:"pointer"}}><input type="checkbox" checked={allBanks} onChange={e=>setAllBanks(e.target.checked)}/>All banks</label>}
+        <button type="button" onClick={()=>load(true)} disabled={st.loading} title="Refresh" style={{...btn("ghost"),padding:"3px 8px",fontSize:11}}>↻</button>
+        {canUpload&&<button type="button" onClick={()=>open("record")} disabled={busy} style={{fontSize:11,fontWeight:700,color:"#fff",background:"#4F46E5",border:"none",borderRadius:7,padding:"5px 11px",cursor:"pointer",fontFamily:"inherit"}}>＋ Record Query</button>}
+      </div>
+
+      {mode&&(
+        <div style={{padding:"12px",borderBottom:"1px solid #E0E7FF",background:"#fff"}}>
+          <div style={{fontSize:12,fontWeight:800,color:C.text,marginBottom:8}}>{mode.kind==="record"?"Record new query":"Reply to "+mode.q.queryId+(mode.q.bank?" · "+mode.q.bank:"")}</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10}}>
+            <div><label style={{...lbl,fontSize:10}}>{mode.kind==="record"?"Date of Query Record":"Date of Query Replied"}</label>
+              <input type="date" style={fin} value={form.date||""} onChange={e=>setForm(f=>({...f,date:e.target.value}))}/></div>
+            {mode.kind==="record"?(
+              <div><label style={{...lbl,fontSize:10}}>Bank Name</label>
+                <input list="qry_banks" style={fin} value={form.bank||""} onChange={e=>setForm(f=>({...f,bank:e.target.value}))} placeholder="e.g., Bank of Baroda"/>
+                <datalist id="qry_banks">{(bankOptions||[]).map(b=><option key={b} value={b}/>)}</datalist></div>
+            ):(
+              <div><label style={{...lbl,fontSize:10}}>Type of Query Replied</label>
+                <input list="qry_types" style={fin} value={form.type||""} onChange={e=>setForm(f=>({...f,type:e.target.value}))} placeholder="FULL / Partial / N"/>
+                <datalist id="qry_types"><option value="FULL"/><option value="Partial"/><option value="N"/></datalist></div>
+            )}
+            <div><label style={{...lbl,fontSize:10}}>{mode.kind==="record"?"Query File":"Reply File"} (max {DOC_MAX_MB} MB)</label>
+              <input ref={fileRef} type="file" style={{...fin,padding:"4px 6px",height:"auto"}} onChange={e=>setForm(f=>({...f,file:(e.target.files&&e.target.files[0])||null}))}/></div>
+          </div>
+          <div style={{display:"flex",gap:8,marginTop:10,alignItems:"center"}}>
+            <button type="button" onClick={submit} disabled={busy||!form.date||(mode.kind==="record"&&!(form.bank||"").trim())}
+              style={{...btn("primary"),padding:"6px 16px",fontSize:12,opacity:(busy||!form.date||(mode.kind==="record"&&!(form.bank||"").trim()))?0.5:1}}>{busy?"Saving… (doc bhi update ho raha hai)":mode.kind==="record"?"Save Query":"Save Reply"}</button>
+            <button type="button" onClick={()=>setMode(null)} disabled={busy} style={{...btn("outline"),padding:"6px 12px",fontSize:12}}>Cancel</button>
+            {!form.file&&<span style={{fontSize:11,color:C.muted}}>File optional hai</span>}
+          </div>
+        </div>
+      )}
+      {msg&&<div style={{padding:"8px 12px",fontSize:11,fontWeight:600,color:msg.ok?"#166534":"#B91C1C",background:msg.ok?"#F0FDF4":"#FEF2F2",borderBottom:"1px solid #E0E7FF"}}>
+        {msg.t}{msg.file&&<> · <a href={msg.file} target="_blank" rel="noopener noreferrer" style={lnk}>File</a></>}{msg.doc&&<> · <a href={msg.doc} target="_blank" rel="noopener noreferrer" style={lnk}>Doc</a></>}</div>}
+
+      <div style={{maxHeight:compact?220:320,overflow:"auto"}}>
+        {st.loading?<div style={{padding:"10px 12px",fontSize:11,color:C.muted}}>Loading queries…</div>
+        :st.err?<div style={{padding:"10px 12px",fontSize:11,color:"#B91C1C"}}>⚠ {st.err}</div>
+        :!items.length?<div style={{padding:"10px 12px",fontSize:11,color:C.muted}}>{st.items.length?"Is bank ki koi query nahi (All banks dekhein).":"Abhi koi query nahi."}</div>
+        :items.slice().reverse().map(q=>{const replied=!!(q.dateReplied||q.replyLink);return(
+          <div key={q.queryId} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 12px",borderBottom:"1px solid #EEF2FF",fontSize:12}}>
+            <span style={{fontFamily:"monospace",fontWeight:800,color:"#3730A3"}}>{q.queryId}</span>
+            {q.bank&&<span style={{color:C.text,fontWeight:600}}>{q.bank}</span>}
+            {q.dateRecord&&<span style={{color:C.muted,fontSize:11}}>Rec: {q.dateRecord}</span>}
+            {q.queryLink&&/^https?:/i.test(q.queryLink)&&<a href={q.queryLink} target="_blank" rel="noopener noreferrer" style={lnk}>Query</a>}
+            <span style={{flex:1}}/>
+            {replied?<>
+              <span style={chip("#DCFCE7","#166534","#86EFAC")}>✓ Replied{q.dateReplied?" "+q.dateReplied:""}{q.type?" · "+q.type:""}</span>
+              {q.replyLink&&/^https?:/i.test(q.replyLink)&&<a href={q.replyLink} target="_blank" rel="noopener noreferrer" style={lnk}>Reply</a>}
+            </>:<>
+              <span style={chip("#FFFBEB","#B45309","#FCD34D")}>⏳ Pending</span>
+              {canUpload&&<button type="button" onClick={()=>open("reply",q)} disabled={busy} style={{fontSize:11,fontWeight:700,color:"#4F46E5",background:"#EEF2FF",border:"1px solid #C7D2FE",borderRadius:7,padding:"3px 9px",cursor:"pointer",fontFamily:"inherit"}}>↩ Reply</button>}
+            </>}
+          </div>);})}
+      </div>
+    </div>
+  );
+}
+
 // -- ADMIN: DOCUMENT UPLOAD PAGE (Google Form "Report Upload Form" jaisa) --
 function DocUploadPage({cases,currentUser}){
   const bp=useBreakpoint();const isMob=bp==="mobile";
@@ -2191,12 +2316,46 @@ function DocUploadPage({cases,currentUser}){
     finally{setBusy(false);}
   };
   const fmtSize=(n)=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+  const [upTab,setUpTab]=useState("reports"); // Reports (Report Upload Form) | Queries (Record / Reply)
+  const tabBar=(
+    <div style={{display:"flex",gap:6,marginBottom:14,background:"#fff",border:"1px solid #E3EAF4",borderRadius:12,padding:5,boxShadow:"0 2px 10px rgba(13,33,55,0.05)"}}>
+      {[["reports","📄 Reports"],["queries","📨 Queries (Record / Reply)"]].map(([k,l])=>(
+        <button key={k} type="button" onClick={()=>setUpTab(k)} style={{flex:1,padding:"9px 12px",borderRadius:8,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:700,
+          background:upTab===k?"linear-gradient(135deg,#0D2137,#1557A0)":"transparent",color:upTab===k?"#fff":"#475569"}}>{l}</button>
+      ))}
+    </div>
+  );
   const card={background:"#fff",borderRadius:16,boxShadow:"0 4px 24px rgba(13,33,55,0.08)",border:"1px solid #E3EAF4",overflow:"hidden",marginBottom:18};
   const fLbl={fontSize:11,fontWeight:700,color:"#475569",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:6,display:"flex",alignItems:"center",gap:6};
   const num=(n,done)=>(<span style={{width:18,height:18,borderRadius:"50%",background:done?"#16A34A":"#E0E7FF",color:done?"#fff":"#3730A3",fontSize:10,fontWeight:800,display:"inline-flex",alignItems:"center",justifyContent:"center"}}>{done?"✓":n}</span>);
   const fSel={...sel,height:42,borderRadius:10,fontSize:13};
+  if(upTab==="queries") return(
+    <div style={{maxWidth:820,margin:"0 auto",padding:isMob?"4px 0 24px":"12px 0 32px"}}>
+      {tabBar}
+      <div style={card}>
+        <div style={{padding:isMob?"18px 18px":"22px 28px",background:"linear-gradient(135deg,#312E81 0%,#4F46E5 100%)",color:"#fff",display:"flex",alignItems:"center",gap:14}}>
+          <div style={{width:46,height:46,borderRadius:12,background:"rgba(255,255,255,0.14)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,fontSize:22}}>📨</div>
+          <div style={{minWidth:0}}>
+            <div style={{fontSize:18,fontWeight:800}}>Query Record / Reply</div>
+            <div style={{fontSize:12,opacity:0.85,marginTop:3}}>Google Form jaisa hi — data Form_Record_Responses / Form_Reply_Responses me, file Drive me, aur client ka Query Doc update.</div>
+          </div>
+        </div>
+        <div style={{padding:isMob?"18px":"22px 28px"}}>
+          <label style={lbl}>Client Job Code *</label>
+          <select style={{...sel,height:42,borderRadius:10}} value={code} onChange={e=>setCode(e.target.value)}>
+            <option value="">Select project ({opts.length})</option>
+            {opts.map(o=><option key={o.code} value={o.code}>{o.code}{o.name?"  —  "+o.name:""}</option>)}
+          </select>
+          {selCase&&<div style={{fontSize:12,color:C.muted,marginTop:6}}>{selCase.clientName||""}{selCase.projectName?" · "+selCase.projectName:""}</div>}
+          {code&&<QueryPanel code={code} bank="" bankOptions={((selCase&&selCase.form2Data&&selCase.form2Data.banks)||[]).map(b=>b&&b.bank).filter(Boolean)} canUpload={true}/>}
+          {!code&&<div style={{fontSize:12,color:C.muted,marginTop:14}}>Project chunein — uski saari queries dikhengi, nayi Record karein ya pending ka Reply.</div>}
+        </div>
+      </div>
+    </div>
+  );
   return(
     <div style={{maxWidth:720,margin:"0 auto",padding:isMob?"4px 0 24px":"12px 0 32px"}}>
+      {tabBar}
       <div style={card}>
         {/* Header */}
         <div style={{padding:isMob?"18px 18px":"22px 28px",background:"linear-gradient(135deg,#0D2137 0%,#1557A0 100%)",color:"#fff",display:"flex",alignItems:"center",gap:14}}>
@@ -10596,6 +10755,8 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                         {!canEdit&&<div style={{fontSize:11,color:C.muted}}>View-only access — sub-steps cannot be changed.</div>}
                       </div>
                     )}
+                    {/* Query Record / Reply — Query step */}
+                    {isQueryStep(t.step)&&<QueryPanel compact code={t.c.clientJobCode||""} bank={t.stage==="FMS2"?((((t.c.form2Data||{}).banks||[])[t.bankIdx]||{}).bank||""):""} bankOptions={(((t.c.form2Data||{}).banks)||[]).map(b=>b&&b.bank).filter(Boolean)} canUpload={canEdit}/>}
                     {/* Document upload — is step ka doc (Report Upload Form) */}
                     {(()=>{const h=docMap[(t.stage==="FMS1"?"f1:":"f2:")+t.step.id];return h?<DocUploadBtn code={t.c.clientJobCode||""} header={h} bankLabel={t.stage==="FMS1"||t.allBanksN>1?"":t.bankLabel} canUpload={canEdit} uploader={uname} compact={false}/>:null;})()}
                   </div>
