@@ -973,6 +973,8 @@ function DaysBadge({planned,status}){
   return <span style={{display:"inline-flex",alignItems:"center",gap:3,padding:"2px 8px",borderRadius:12,fontSize:10,fontWeight:600,background:"#F0FDF4",color:"#166534"}}>{Math.abs(d)}d left</span>;
 }
 
+// Completed step (portal se locked ho ya Sheet import se "Completed") ke sub-steps band — koi tick / untick nahi
+const stepSubsClosed=(d)=>!!d&&(d.locked===true||d.status==="Completed");
 // FORM 1 — Project Proposal Intake (professional + interactive; data / submit logic same)
 function Form1({onSubmit,onCancel}){
   const bp=useBreakpoint();
@@ -1474,7 +1476,7 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                         const subAt=(entry&&entry!==true&&entry.at)||"";
                         return(
                           <div key={ss.id} onClick={()=>{
-                            if(!canEdit||d.locked) return;
+                            if(!canEdit||d.locked||stepSubsClosed(d)) return;
                             let newDone;
                             if(isChecked){
                               // Tick hua sub-step LOCKED — sirf Admin untick kar sakta hai (confirm ke saath)
@@ -1488,11 +1490,12 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                             }
                             onChange(step.id,"subStepsDone",newDone);
                             onLogActivity&&onLogActivity("FMS1",null,step.name,ss.name,isChecked?"Sub-step Unchecked":"Sub-step Checked");
-                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:(canEdit&&(!isChecked||isAdmin))?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
-                            <div style={{width:16,height:16,borderRadius:4,border:"2px solid "+(isChecked?"#22C55E":C.border),background:isChecked?"#22C55E":"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all 0.15s"}}>
+                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:(canEdit&&!stepSubsClosed(d)&&(!isChecked||isAdmin))?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":stepSubsClosed(d)?"#F8FAFC":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
+                            <div title={stepSubsClosed(d)&&!isChecked?"Step complete — ye sub-step band hai":undefined} style={{width:16,height:16,borderRadius:4,border:(stepSubsClosed(d)&&!isChecked)?"2px dashed #CBD5E1":"2px solid "+(isChecked?"#22C55E":C.border),background:isChecked?"#22C55E":(stepSubsClosed(d)?"#F1F5F9":"#fff"),display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all 0.15s",fontSize:11,fontWeight:800,color:"#94A3B8",lineHeight:1}}>
+                              {stepSubsClosed(d)&&!isChecked&&"–"}
                               {isChecked&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
                             </div>
-                            <span style={{flex:1,fontSize:12,color:isChecked?"#166534":C.text,textDecoration:isChecked?"line-through":"none",fontWeight:isChecked?600:400,transition:"all 0.15s"}}>{ss.name}</span>
+                            <span style={{flex:1,fontSize:12,color:isChecked?"#166534":(stepSubsClosed(d)?"#94A3B8":C.text),textDecoration:isChecked?"line-through":"none",fontWeight:isChecked?600:400,transition:"all 0.15s"}}>{ss.name}{stepSubsClosed(d)&&!isChecked&&<span style={{fontSize:10,fontWeight:600,color:"#94A3B8",marginLeft:6}}>(not ticked · step complete)</span>}</span>
                             {isChecked&&<span title={isAdmin?"Locked — Admin click karke untick kar sakta hai":"Locked — tick hone ke baad badla nahi ja sakta"} style={{fontSize:11,flexShrink:0}}>🔒</span>}
                             {doerCtx&&<DoerChip c={doerCtx.c} stage={doerCtx.stage} stepId={step.id} subId={ss.id} canSet={doerCtx.canSet} onSet={doerCtx.onSet}/>}
                             {isChecked&&subBy&&(
@@ -1658,7 +1661,7 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                         const subAt=(entry&&entry!==true&&entry.at)||"";
                         return(
                           <div key={ss.id} onClick={()=>{
-                            if(!canEdit||isLocked) return;
+                            if(!canEdit||isLocked||stepSubsClosed(d)) return;
                             let newDone;
                             if(isChecked){
                               // Tick hua sub-step LOCKED — sirf Admin untick kar sakta hai (confirm ke saath)
@@ -1673,11 +1676,12 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                             onChange(selBank,step.id,"subStepsDone",newDone);
                             const bl=(banks[selBank]?.bank||"")+(banks[selBank]?.branch?(" – "+banks[selBank].branch):"");
                             onLogActivity&&onLogActivity("FMS2",bl,step.name,ss.name,isChecked?"Sub-step Unchecked":"Sub-step Checked");
-                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:(canEdit&&!isLocked&&(!isChecked||isAdmin))?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
-                            <div style={{width:16,height:16,borderRadius:4,border:"2px solid "+(isChecked?"#22C55E":C.border),background:isChecked?"#22C55E":"#fff",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all 0.15s"}}>
+                          }} style={{display:"flex",alignItems:"center",gap:10,marginBottom:7,cursor:(canEdit&&!isLocked&&!stepSubsClosed(d)&&(!isChecked||isAdmin))?"pointer":"default",padding:"6px 8px",borderRadius:6,background:isChecked?"#F0FDF4":"#fff",border:"1px solid "+(isChecked?"#86EFAC":"#E5E7EB"),transition:"all 0.15s"}}>
+                            <div title={stepSubsClosed(d)&&!isChecked?"Step complete — ye sub-step band hai":undefined} style={{width:16,height:16,borderRadius:4,border:(stepSubsClosed(d)&&!isChecked)?"2px dashed #CBD5E1":"2px solid "+(isChecked?"#22C55E":C.border),background:isChecked?"#22C55E":(stepSubsClosed(d)?"#F1F5F9":"#fff"),display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all 0.15s",fontSize:11,fontWeight:800,color:"#94A3B8",lineHeight:1}}>
+                              {stepSubsClosed(d)&&!isChecked&&"–"}
                               {isChecked&&<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
                             </div>
-                            <span style={{flex:1,fontSize:12,color:isChecked?"#166534":C.text,textDecoration:isChecked?"line-through":"none",fontWeight:isChecked?600:400,transition:"all 0.15s"}}>{ss.name}</span>
+                            <span style={{flex:1,fontSize:12,color:isChecked?"#166534":(stepSubsClosed(d)?"#94A3B8":C.text),textDecoration:isChecked?"line-through":"none",fontWeight:isChecked?600:400,transition:"all 0.15s"}}>{ss.name}{stepSubsClosed(d)&&!isChecked&&<span style={{fontSize:10,fontWeight:600,color:"#94A3B8",marginLeft:6}}>(not ticked · step complete)</span>}</span>
                             {isChecked&&<span title={isAdmin?"Locked — Admin click karke untick kar sakta hai":"Locked — tick hone ke baad badla nahi ja sakta"} style={{fontSize:11,flexShrink:0}}>🔒</span>}
                             {doerCtx&&<DoerChip c={doerCtx.c} stage="f2" stepId={step.id} subId={ss.id} canSet={doerCtx.canSet} onSet={doerCtx.onSet}/>}
                             {isChecked&&subBy&&(
@@ -10454,6 +10458,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
     const cur=(t.stage==="FMS1"?(c.fms1||{})[stepId]:((c.bankFms2||{})[t.bankIdx]||{})[stepId])||{};
     const done=cur.subStepsDone||{};
     const isChecked=isSubStepOn(done[ss.id]);
+    if(stepSubsClosed(t.d)){showToast("Step complete hai — sub-steps band hain.",false);return;}
     // Tick hua sub-step LOCKED — sirf Admin untick (confirm ke saath)
     if(isChecked){
       if(currentUser?.role!=="admin"){showToast("Sub-step is locked — Contact Admin.",false);return;}
@@ -10574,7 +10579,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                         {subs.map(ss=>{
                           const entry=sd[ss.id];const on=isSubStepOn(entry);
                           const by=(entry&&entry!==true&&entry.by)||"";const at=(entry&&entry!==true&&entry.at)||"";
-                          const can=canEdit&&t.d.locked!==true&&(!on||currentUser?.role==="admin");/* tick hua sub-step locked (Admin hi untick) */const sBusy=busyKey===t.key+"|"+ss.id;
+                          const can=canEdit&&!stepSubsClosed(t.d)&&(!on||currentUser?.role==="admin");/* tick hua sub-step locked (Admin hi untick) */const sBusy=busyKey===t.key+"|"+ss.id;
                           return(
                             <div key={ss.id} onClick={()=>{if(can&&!busyKey)toggleSub(t,ss);}}
                               style={{display:"flex",alignItems:"center",gap:9,padding:"6px 9px",borderRadius:7,background:on?"#F0FDF4":"#fff",border:"1px solid "+(on?"#86EFAC":"#E5E7EB"),cursor:can?"pointer":"default",opacity:sBusy?0.5:1}}>
