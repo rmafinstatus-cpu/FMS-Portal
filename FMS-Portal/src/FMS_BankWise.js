@@ -973,154 +973,268 @@ function DaysBadge({planned,status}){
   return <span style={{display:"inline-flex",alignItems:"center",gap:3,padding:"2px 8px",borderRadius:12,fontSize:10,fontWeight:600,background:"#F0FDF4",color:"#166534"}}>{Math.abs(d)}d left</span>;
 }
 
-// FORM 1
+// FORM 1 — Project Proposal Intake (professional + interactive; data / submit logic same)
 function Form1({onSubmit,onCancel}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
-  const [f,setF]=useState({clientName:"",projectName:"",proposalType:"",concernedPerson:"",mobileNumber:"",teamLeader:"",assistant:"",termLoan:"",cashCredit:"",bankGuarantee:"",letterOfCredit:"",overdraft:"",lap:"",sublimitCC:"",attachment:null});
+  const EMPTY={clientName:"",projectName:"",proposalType:"",concernedPerson:"",mobileNumber:"",teamLeader:"",assistant:"",termLoan:"",cashCredit:"",bankGuarantee:"",letterOfCredit:"",overdraft:"",lap:"",sublimitCC:"",attachment:null};
+  const [f,setF]=useState(EMPTY);
   const [errors,setErrors]=useState({});
+  const [touched,setTouched]=useState({});
   const [busy,setBusy]=useState(false);
+  const [drag,setDrag]=useState(false);
+  const teamCfg=useTeamCfg();
   const set=(k,v)=>{setF(p=>({...p,[k]:v}));setErrors(p=>({...p,[k]:""}));};
-  const validate=()=>{const e={};if(!f.clientName.trim())e.clientName="Required";if(!f.projectName.trim())e.projectName="Required";if(!f.proposalType)e.proposalType="Select type";if(!f.concernedPerson.trim())e.concernedPerson="Required";{const mv=String(f.mobileNumber||"").replace(/[\s-]/g,"").replace(/^(\+91|0)/,"");if(mv&&!/^[6-9]\d{9}$/.test(mv))e.mobileNumber="Valid 10-digit mobile number daalein";}if(!f.teamLeader)e.teamLeader="Select leader";if(!f.assistant)e.assistant="Select assistant";return e;};
-  const handleSubmit=()=>{const e=validate();if(Object.keys(e).length){setErrors(e);return;}setBusy(true);setTimeout(()=>onSubmit({clientName:f.clientName,projectName:f.projectName,proposalType:f.proposalType,concernedPerson:f.concernedPerson,mobileNumber:String(f.mobileNumber||"").trim(),teamLeader:f.teamLeader,assistant:f.assistant,loanAmounts:{termLoan:f.termLoan,cashCredit:f.cashCredit,bankGuarantee:f.bankGuarantee,letterOfCredit:f.letterOfCredit,overdraft:f.overdraft,lap:f.lap,sublimitCC:f.sublimitCC}}),500);};
-  const reset=()=>{setF({clientName:"",projectName:"",proposalType:"",concernedPerson:"",mobileNumber:"",teamLeader:"",assistant:"",termLoan:"",cashCredit:"",bankGuarantee:"",letterOfCredit:"",overdraft:"",lap:"",sublimitCC:"",attachment:null});setErrors({});};
+  const touch=(k)=>setTouched(p=>({...p,[k]:true}));
+  const mobClean=String(f.mobileNumber||"").replace(/[\s-]/g,"").replace(/^(\+91|0)/,"");
+  const mobOk=!mobClean||/^[6-9]\d{9}$/.test(mobClean);
+  const validate=()=>{const e={};if(!f.clientName.trim())e.clientName="Required";if(!f.projectName.trim())e.projectName="Required";if(!f.proposalType)e.proposalType="Select type";if(!f.concernedPerson.trim())e.concernedPerson="Required";if(!mobOk)e.mobileNumber="Valid 10-digit mobile number daalein";if(!f.teamLeader)e.teamLeader="Select leader";if(!f.assistant)e.assistant="Select assistant";
+    LOAN_FIELDS.forEach(([k])=>{const v=f[k];if(v!==""&&(isNaN(Number(v))||Number(v)<0))e[k]="Valid amount";});return e;};
+  const handleSubmit=()=>{
+    const e=validate();
+    if(Object.keys(e).length){
+      setErrors(e);setTouched(p=>({...p,...Object.keys(e).reduce((a,k)=>({...a,[k]:true}),{})}));
+      const first=document.querySelector('[data-f1="'+Object.keys(e)[0]+'"]');if(first&&first.scrollIntoView)first.scrollIntoView({behavior:"smooth",block:"center"});
+      return;
+    }
+    setBusy(true);setTimeout(()=>onSubmit({clientName:f.clientName,projectName:f.projectName,proposalType:f.proposalType,concernedPerson:f.concernedPerson,mobileNumber:String(f.mobileNumber||"").trim(),teamLeader:f.teamLeader,assistant:f.assistant,loanAmounts:{termLoan:f.termLoan,cashCredit:f.cashCredit,bankGuarantee:f.bankGuarantee,letterOfCredit:f.letterOfCredit,overdraft:f.overdraft,lap:f.lap,sublimitCC:f.sublimitCC}}),500);
+  };
+  const dirty=Object.keys(EMPTY).some(k=>k!=="attachment"&&String(f[k]||"").trim())||!!f.attachment;
+  const reset=()=>{if(dirty&&!window.confirm("Saari bhari hui details hata dein?"))return;setF(EMPTY);setErrors({});setTouched({});};
+  const cancel=()=>{if(dirty&&!window.confirm("Form band karein? Bhari hui details save nahi hongi."))return;onCancel();};
 
-  const inpStyle=(k)=>({width:"100%",padding:"9px 12px",border:"1.5px solid "+(errors[k]?"#EF4444":"#D1D5DB"),borderRadius:6,fontSize:13,color:C.text,background:"#fff",outline:"none",boxSizing:"border-box",fontFamily:"inherit",transition:"border-color 0.15s"});
-  const selStyle=(k)=>({...inpStyle(k),cursor:"pointer",appearance:"auto"});
-  const lblStyle={fontSize:11,fontWeight:700,color:"#374151",display:"block",marginBottom:5,textTransform:"uppercase",letterSpacing:"0.5px"};
-  const gridCols = isMob ? "1fr" : "1fr 1fr";
+  // -- Progress (7 required fields) --
+  const REQ=["clientName","projectName","proposalType","concernedPerson","teamLeader","assistant"];
+  const reqDone=REQ.filter(k=>String(f[k]||"").trim()).length+(mobOk?1:0);
+  const pct=Math.round(reqDone/(REQ.length+1)*100);
+  const sec1=!!(f.clientName.trim()&&f.projectName.trim()&&f.proposalType&&f.concernedPerson.trim()&&mobOk);
+  const sec2=!!(f.teamLeader&&f.assistant);
+  const loanVals=LOAN_FIELDS.filter(([k])=>f[k]!==""&&Number(f[k])>0);
+  const sec3=loanVals.length>0;
+  const total=totalLoan({termLoan:f.termLoan,cashCredit:f.cashCredit,bankGuarantee:f.bankGuarantee,letterOfCredit:f.letterOfCredit,overdraft:f.overdraft,lap:f.lap,sublimitCC:f.sublimitCC});
+
+  // -- Team preview (Team & Doers se) + TL ke hisaab se suggested team --
+  const suggested=suggestTeams(f.teamLeader);
+  const teamName=(teamCfg.teams||[]).find(t=>_nk(t)===_nk(f.assistant))||"";
+  const teamMem=teamName?(teamCfg.levels||[]).map(lv=>({lv,n:((teamCfg.members||{})[teamName]||{})[lv]||""})).filter(x=>x.n):[];
+
+  // -- Styles --
+  const bd=(k)=>errors[k]?"#EF4444":(touched[k]&&String(f[k]||"").trim()?"#86EFAC":"#D7DEE8");
+  const inpStyle=(k)=>({width:"100%",padding:"10px 12px",border:"1.5px solid "+bd(k),borderRadius:9,fontSize:13,color:C.text,background:"#fff",outline:"none",boxSizing:"border-box",fontFamily:"inherit",transition:"border-color .15s, box-shadow .15s"});
+  const selStyle=(k)=>({...inpStyle(k),cursor:"pointer",appearance:"auto",height:42});
+  const lblStyle={fontSize:11,fontWeight:700,color:"#475569",display:"flex",alignItems:"center",gap:4,marginBottom:6,textTransform:"uppercase",letterSpacing:"0.5px"};
+  const req=<span style={{color:"#DC2626"}}>*</span>;
+  const err=(k)=>errors[k]?<div style={{fontSize:11,color:"#DC2626",marginTop:4,fontWeight:600}}>⚠ {errors[k]}</div>:null;
+  const focusOn=(e)=>{e.target.style.boxShadow="0 0 0 3px rgba(21,87,160,0.12)";e.target.style.borderColor="#1557A0";};
+  const focusOff=(k)=>(e)=>{e.target.style.boxShadow="none";e.target.style.borderColor=bd(k);touch(k);};
+  const card={background:"#fff",borderRadius:14,border:"1px solid #E3EAF4",boxShadow:"0 2px 12px rgba(13,33,55,0.05)",marginBottom:16,overflow:"hidden"};
+  const secHead=(n,title,sub,done)=>(
+    <div style={{display:"flex",alignItems:"center",gap:12,padding:isMob?"14px 16px":"16px 22px",borderBottom:"1px solid #EEF2F7",background:"linear-gradient(180deg,#FBFCFE,#fff)"}}>
+      <span style={{width:28,height:28,borderRadius:"50%",display:"inline-flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:800,flexShrink:0,background:done?"#16A34A":"#E0E7FF",color:done?"#fff":"#3730A3",transition:"all .2s"}}>{done?"✓":n}</span>
+      <div style={{minWidth:0}}>
+        <div style={{fontSize:14,fontWeight:800,color:C.text}}>{title}</div>
+        <div style={{fontSize:11,color:C.muted,marginTop:1}}>{sub}</div>
+      </div>
+    </div>
+  );
+  const body={padding:isMob?"16px":"20px 22px"};
+  const grid={display:"grid",gridTemplateColumns:isMob?"1fr":"1fr 1fr",gap:16};
+
+  const summaryRow=(l,v)=>(<div style={{display:"flex",justifyContent:"space-between",gap:10,padding:"7px 0",borderBottom:"1px dashed #E5E7EB",fontSize:12}}><span style={{color:C.muted}}>{l}</span><span style={{fontWeight:700,color:v?C.text:"#CBD5E1",textAlign:"right",wordBreak:"break-word"}}>{v||"—"}</span></div>);
+  const Summary=(
+    <div style={{...card,position:isMob?"static":"sticky",top:16,marginBottom:isMob?16:0}}>
+      <div style={{padding:"14px 18px",borderBottom:"1px solid #EEF2F7",fontSize:13,fontWeight:800,color:C.text}}>Proposal Summary</div>
+      <div style={{padding:"10px 18px 16px"}}>
+        {summaryRow("Client",f.clientName.trim())}
+        {summaryRow("Project",f.projectName.trim())}
+        {summaryRow("Type",f.proposalType)}
+        {summaryRow("Contact",f.concernedPerson.trim()+(mobClean&&mobOk?" · "+mobClean:""))}
+        {summaryRow("Team Leader",f.teamLeader)}
+        {summaryRow("Team",f.assistant)}
+        <div style={{marginTop:12,padding:"12px 14px",borderRadius:10,background:"linear-gradient(135deg,#EFF6FF,#F5F3FF)",border:"1px solid #DBEAFE"}}>
+          <div style={{fontSize:10,fontWeight:700,color:"#64748B",textTransform:"uppercase",letterSpacing:"0.5px"}}>Total Loan Amount</div>
+          <div style={{fontSize:22,fontWeight:800,color:"#1557A0",marginTop:2}}>₹ {fmtAmt(total)} <span style={{fontSize:12,fontWeight:700}}>Cr</span></div>
+          {loanVals.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:5,marginTop:8}}>
+            {loanVals.map(([k,lb])=><span key={k} style={{fontSize:10,fontWeight:700,color:"#1E3A8A",background:"#fff",border:"1px solid #BFDBFE",borderRadius:20,padding:"2px 8px"}}>{LOAN_LABELS[k]||lb}: ₹{Number(f[k]).toFixed(2)}</span>)}
+          </div>}
+        </div>
+        {f.attachment&&<div style={{fontSize:11,color:C.muted,marginTop:10}}>📎 {f.attachment}</div>}
+      </div>
+    </div>
+  );
 
   return(
-    <div style={{maxWidth:560,margin:"0 auto"}}>
-      {/* Header card */}
-      <div style={{background:"linear-gradient(135deg,#1557A0,#2196F3)",borderRadius:"12px 12px 0 0",padding:"18px 24px",display:"flex",alignItems:"center",gap:10}}>
-        <div style={{width:10,height:10,borderRadius:"50%",background:"#fff",opacity:0.9}}/>
-        <div>
-          <div style={{fontSize:16,fontWeight:800,color:"#fff"}}>Project Proposal Intake</div>
-          <div style={{fontSize:11,color:"rgba(255,255,255,0.75)",marginTop:2}}>Fill client &amp; project details. Attach supporting file if any.</div>
+    <div style={{maxWidth:isMob?560:1040,margin:"0 auto",padding:isMob?"0 0 24px":"4px 0 32px"}}>
+      {/* Header + progress */}
+      <div style={{borderRadius:16,overflow:"hidden",marginBottom:16,boxShadow:"0 6px 24px rgba(13,33,55,0.12)"}}>
+        <div style={{background:"linear-gradient(135deg,#0D2137 0%,#1557A0 100%)",padding:isMob?"18px":"22px 26px",display:"flex",alignItems:"center",gap:14}}>
+          <div style={{width:46,height:46,borderRadius:12,background:"rgba(255,255,255,0.14)",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="plus" s={22} c="#fff"/></div>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:isMob?17:19,fontWeight:800,color:"#fff"}}>Project Proposal Intake</div>
+            <div style={{fontSize:12,color:"rgba(255,255,255,0.78)",marginTop:3}}>New project ke client, team aur loan details — submit par Job Code apne aap banega.</div>
+          </div>
+          {!isMob&&<div style={{textAlign:"right",flexShrink:0}}><div style={{fontSize:24,fontWeight:800,color:"#fff"}}>{pct}%</div><div style={{fontSize:10,color:"rgba(255,255,255,0.7)",textTransform:"uppercase",letterSpacing:"0.5px"}}>Complete</div></div>}
+        </div>
+        <div style={{background:"#0B1B2E",padding:"10px 26px",display:"flex",alignItems:"center",gap:12}}>
+          <div style={{flex:1,height:6,borderRadius:4,background:"rgba(255,255,255,0.12)",overflow:"hidden"}}><div style={{width:pct+"%",height:"100%",background:pct===100?"#22C55E":"linear-gradient(90deg,#60A5FA,#22D3EE)",transition:"width .3s"}}/></div>
+          {[["Client",sec1],["Team",sec2],["Loan",sec3]].map(([l,d])=>(
+            <span key={l} style={{fontSize:10,fontWeight:700,color:d?"#86EFAC":"rgba(255,255,255,0.55)",whiteSpace:"nowrap"}}>{d?"✓ ":"○ "}{l}</span>
+          ))}
         </div>
       </div>
 
-      {/* Form body */}
-      <div style={{background:"#fff",borderRadius:"0 0 12px 12px",border:"1px solid #E5E7EB",borderTop:"none",padding: isMob?"16px":"24px"}}>
+      <div style={{display:"grid",gridTemplateColumns:isMob?"minmax(0,1fr)":"minmax(0,1fr) 300px",gap:18,alignItems:"start"}}>
+        <div>
+          {/* 1. Client & Project */}
+          <div style={card}>
+            {secHead(1,"Client & Project","Kis client ka kaunsa project, aur kaun contact person",sec1)}
+            <div style={body}>
+              <div style={{...grid,marginBottom:16}}>
+                <div data-f1="clientName">
+                  <label style={lblStyle}>Client Name {req}</label>
+                  <input style={inpStyle("clientName")} value={f.clientName} onFocus={focusOn} onBlur={focusOff("clientName")} onChange={e=>set("clientName",e.target.value)} placeholder="e.g., ABC Pvt Ltd"/>
+                  {err("clientName")}
+                </div>
+                <div data-f1="projectName">
+                  <label style={lblStyle}>Project Name {req}</label>
+                  <input style={inpStyle("projectName")} value={f.projectName} onFocus={focusOn} onBlur={focusOff("projectName")} onChange={e=>set("projectName",e.target.value)} placeholder="e.g., Term Loan Expansion"/>
+                  {err("projectName")}
+                </div>
+              </div>
+              <div data-f1="proposalType" style={{marginBottom:16}}>
+                <label style={lblStyle}>Proposal Type {req}</label>
+                <div style={{display:"flex",flexWrap:"wrap",gap:7}}>
+                  {PROPOSAL_TYPES.map(o=>{const on=f.proposalType===o;return(
+                    <button key={o} type="button" onClick={()=>set("proposalType",on?"":o)}
+                      style={{padding:"7px 13px",borderRadius:20,fontSize:12,fontWeight:on?700:600,cursor:"pointer",fontFamily:"inherit",transition:"all .15s",
+                        border:"1.5px solid "+(on?"#1557A0":errors.proposalType?"#FCA5A5":"#D7DEE8"),background:on?"#1557A0":"#fff",color:on?"#fff":"#334155",boxShadow:on?"0 2px 8px rgba(21,87,160,0.25)":"none"}}>
+                      {on?"✓ ":""}{o}
+                    </button>);})}
+                </div>
+                {err("proposalType")}
+              </div>
+              <div style={grid}>
+                <div data-f1="concernedPerson">
+                  <label style={lblStyle}>Concerned Person {req}</label>
+                  <input style={inpStyle("concernedPerson")} value={f.concernedPerson} onFocus={focusOn} onBlur={focusOff("concernedPerson")} onChange={e=>set("concernedPerson",e.target.value)} placeholder="e.g., Mr. Sharma"/>
+                  {err("concernedPerson")}
+                </div>
+                <div data-f1="mobileNumber">
+                  <label style={lblStyle}>Mobile Number <span style={{textTransform:"none",fontWeight:500,color:"#94A3B8",letterSpacing:0}}>(optional)</span></label>
+                  <div style={{display:"flex",alignItems:"stretch"}}>
+                    <span style={{display:"flex",alignItems:"center",padding:"0 10px",fontSize:12,fontWeight:700,color:"#475569",background:"#F1F5F9",border:"1.5px solid "+(errors.mobileNumber?"#EF4444":"#D7DEE8"),borderRight:"none",borderRadius:"9px 0 0 9px"}}>+91</span>
+                    <input style={{...inpStyle("mobileNumber"),borderRadius:"0 9px 9px 0",borderColor:errors.mobileNumber?"#EF4444":(mobClean&&mobOk&&mobClean.length===10?"#86EFAC":"#D7DEE8")}} type="tel" inputMode="numeric" maxLength={14} value={f.mobileNumber} onFocus={focusOn} onBlur={focusOff("mobileNumber")} onChange={e=>set("mobileNumber",e.target.value.replace(/[^\d+\s-]/g,""))} placeholder="9876543210"/>
+                  </div>
+                  {err("mobileNumber")||(mobClean&&!mobOk&&touched.mobileNumber?<div style={{fontSize:11,color:"#B45309",marginTop:4}}>10 digit, 6–9 se shuru</div>:null)}
+                </div>
+              </div>
+            </div>
+          </div>
 
-        {/* Row 1: Client Name + Project Name */}
-        <div style={{display:"grid",gridTemplateColumns:gridCols,gap:16,marginBottom:16}}>
-          <div>
-            <label style={lblStyle}>Client Name</label>
-            <input style={inpStyle("clientName")} value={f.clientName} onChange={e=>set("clientName",e.target.value)} placeholder="e.g., ABC Pvt Ltd"/>
-            {errors.clientName&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.clientName}</div>}
+          {/* 2. Team */}
+          <div style={card}>
+            {secHead(2,"Team","Team Leader aur project handle karne wali team",sec2)}
+            <div style={body}>
+              <div style={grid}>
+                <div data-f1="teamLeader">
+                  <label style={lblStyle}>Team Leader {req}</label>
+                  <select style={selStyle("teamLeader")} value={f.teamLeader} onChange={e=>{const v=e.target.value;set("teamLeader",v);touch("teamLeader");
+                      const sug=suggestTeams(v);
+                      if(sug.length===1&&!f.assistant)set("assistant",sug[0]);}}>
+                    <option value="">— Select Team Leader —</option>
+                    {TEAM_LEADERS.map(o=><option key={o} value={o}>{o}</option>)}
+                  </select>
+                  {err("teamLeader")}
+                </div>
+                <div data-f1="assistant">
+                  <label style={lblStyle}>Assistant (Team) {req}</label>
+                  <select style={selStyle("assistant")} value={f.assistant} onChange={e=>{set("assistant",e.target.value);touch("assistant");}}>
+                    <option value="">— Select Team —</option>
+                    {suggested.length>0&&<optgroup label="Suggested for this Team Leader">{suggested.map(o=><option key={"s"+o} value={o}>★ {o}</option>)}</optgroup>}
+                    <optgroup label="All teams">{ASSISTANTS.map(o=><option key={o} value={o}>{o}</option>)}</optgroup>
+                  </select>
+                  {err("assistant")}
+                </div>
+              </div>
+              {teamMem.length>0&&(
+                <div style={{marginTop:14,padding:"12px 14px",borderRadius:10,background:"#F8FAFF",border:"1px solid #E0E7FF"}}>
+                  <div style={{fontSize:11,fontWeight:800,color:"#3730A3",marginBottom:8}}>👥 {teamName} — is project ke doers isi team se aayenge</div>
+                  <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                    {teamMem.map(m=><span key={m.lv} style={{fontSize:11,background:"#fff",border:"1px solid #E2E8F0",borderRadius:8,padding:"3px 9px"}}><span style={{color:C.muted}}>{m.lv}:</span> <strong style={{color:C.text}}>{m.n}</strong></span>)}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-          <div>
-            <label style={lblStyle}>Project Name</label>
-            <input style={inpStyle("projectName")} value={f.projectName} onChange={e=>set("projectName",e.target.value)} placeholder="e.g., Term Loan Expansion"/>
-            {errors.projectName&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.projectName}</div>}
+
+          {/* 3. Loan Amounts */}
+          <div style={card}>
+            {secHead(3,"Loan Amounts (₹ Crores)","Jo facility lagu ho wahi bharein — baaki khaali chhod dein",sec3)}
+            <div style={body}>
+              <div style={{display:"grid",gridTemplateColumns:isMob?"repeat(2,minmax(0,1fr))":"repeat(3,minmax(0,1fr))",gap:12}}>
+                {LOAN_FIELDS.map(([k,lb])=>{const has=f[k]!==""&&Number(f[k])>0;return(
+                  <div key={k} data-f1={k} style={{padding:"10px 12px",borderRadius:10,border:"1.5px solid "+(errors[k]?"#FCA5A5":has?"#BFDBFE":"#EEF2F7"),background:has?"#F5F9FF":"#FBFCFE",transition:"all .15s"}}>
+                    <div style={{fontSize:10,fontWeight:700,color:has?"#1557A0":"#64748B",textTransform:"uppercase",letterSpacing:"0.4px",marginBottom:6,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}} title={lb}>{lb}</div>
+                    <div style={{display:"flex",alignItems:"center",gap:4}}>
+                      <span style={{fontSize:13,fontWeight:700,color:"#94A3B8"}}>₹</span>
+                      <input type="number" step="0.01" min="0" value={f[k]} onChange={e=>set(k,e.target.value)} onFocus={focusOn} onBlur={focusOff(k)} placeholder="0.00"
+                        style={{flex:1,minWidth:0,width:"100%",border:"none",borderBottom:"1.5px solid #E2E8F0",background:"transparent",fontSize:15,fontWeight:700,color:C.text,padding:"3px 2px",outline:"none",fontFamily:"inherit"}}/>
+                      <span style={{fontSize:11,fontWeight:700,color:"#94A3B8"}}>Cr</span>
+                    </div>
+                    {err(k)}
+                  </div>);})}
+              </div>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:14,paddingTop:12,borderTop:"1px dashed #E2E8F0"}}>
+                <span style={{fontSize:11,color:C.muted}}>Numbers only, up to 2 decimals.</span>
+                <span style={{fontSize:13,fontWeight:800,color:"#1557A0"}}>Total: ₹ {fmtAmt(total)} Cr</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Attachment */}
+          <div style={card}>
+            {secHead(4,"Attachment","Optional — supporting file ho to",!!f.attachment)}
+            <div style={body}>
+              <label onDragOver={e=>{e.preventDefault();setDrag(true);}} onDragLeave={()=>setDrag(false)}
+                onDrop={e=>{e.preventDefault();setDrag(false);const fl=e.dataTransfer.files&&e.dataTransfer.files[0];if(fl)set("attachment",fl.name);}}
+                style={{display:"flex",alignItems:"center",gap:12,border:"2px dashed "+(drag?"#1557A0":f.attachment?"#86EFAC":"#CBD5E1"),background:drag?"#EFF6FF":f.attachment?"#F0FDF4":"#F8FAFC",borderRadius:12,padding:"16px",cursor:"pointer",transition:"all .15s"}}>
+                <span style={{width:40,height:40,borderRadius:"50%",background:f.attachment?"#DCFCE7":"#E0ECFB",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="upload" s={18} c={f.attachment?"#16A34A":"#1557A0"}/></span>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:13,fontWeight:700,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{f.attachment||"Click to choose a file"}{!f.attachment&&<span style={{fontWeight:500,color:C.muted}}> or drag & drop</span>}</div>
+                  <div style={{fontSize:11,color:C.muted,marginTop:2}}>Max ~10–15 MB recommended</div>
+                </div>
+                {f.attachment&&<button type="button" onClick={e=>{e.preventDefault();set("attachment",null);}} style={{...btn("outline"),padding:"5px 10px",fontSize:12}}>Remove</button>}
+                <input type="file" style={{display:"none"}} onChange={e=>set("attachment",e.target.files[0]?e.target.files[0].name:null)}/>
+              </label>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",padding:isMob?"4px 0":"4px 2px"}}>
+            <button type="button" style={{...btn("ghost"),padding:"10px 18px",fontSize:13,color:"#6B7280"}} onClick={cancel}>Cancel</button>
+            <button type="button" style={{...btn("outline"),padding:"10px 18px",fontSize:13}} onClick={reset}>Reset</button>
+            <div style={{flex:1}}/>
+            {pct<100&&!isMob&&<span style={{fontSize:12,color:C.muted}}>{REQ.length+1-reqDone} required field{REQ.length+1-reqDone!==1?"s":""} baaki</span>}
+            <button type="button" onClick={handleSubmit} disabled={busy}
+              style={{...btn("primary"),padding:"11px 30px",fontSize:14,minWidth:isMob?"100%":180,justifyContent:"center",opacity:busy?0.7:1,boxShadow:pct===100?"0 4px 14px rgba(21,87,160,0.35)":"none"}}>
+              {busy?"Submitting…":"Submit Proposal"}
+            </button>
           </div>
         </div>
 
-        {/* Row 2: Proposal Type + Concerned Person */}
-        <div style={{display:"grid",gridTemplateColumns:gridCols,gap:16,marginBottom:16}}>
-          <div>
-            <label style={lblStyle}>Proposal Type</label>
-            <select style={selStyle("proposalType")} value={f.proposalType} onChange={e=>set("proposalType",e.target.value)}>
-              <option value="">-- Select</option>
-              {PROPOSAL_TYPES.map(o=><option key={o} value={o}>{o}</option>)}
-            </select>
-            {errors.proposalType&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.proposalType}</div>}
-          </div>
-          <div>
-            <label style={lblStyle}>Concerned Person</label>
-            <input style={inpStyle("concernedPerson")} value={f.concernedPerson} onChange={e=>set("concernedPerson",e.target.value)} placeholder="e.g., Mr. Sharma"/>
-            {errors.concernedPerson&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.concernedPerson}</div>}
-          </div>
-        </div>
-        <div style={{marginBottom:14}}>
-          <label style={lblStyle}>Mobile Number</label>
-          <input style={inpStyle("mobileNumber")} type="tel" inputMode="numeric" maxLength={14} value={f.mobileNumber} onChange={e=>set("mobileNumber",e.target.value.replace(/[^\d+\s-]/g,""))} placeholder="e.g., 9876543210"/>
-          {errors.mobileNumber&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.mobileNumber}</div>}
-        </div>
-
-        {/* Row 3: Team Leader + Assistant */}
-        <div style={{display:"grid",gridTemplateColumns:gridCols,gap:16,marginBottom:4}}>
-          <div>
-            <label style={lblStyle}>Team Leader</label>
-            <select style={selStyle("teamLeader")} value={f.teamLeader} onChange={e=>set("teamLeader",e.target.value)}>
-              <option value="">-- Select</option>
-              {TEAM_LEADERS.map(o=><option key={o} value={o}>{o}</option>)}
-            </select>
-            {errors.teamLeader&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.teamLeader}</div>}
-            <div style={{fontSize:10,color:"#9CA3AF",marginTop:3}}>Loaded from your configured sheet</div>
-          </div>
-          <div>
-            <label style={lblStyle}>Assistant</label>
-            <select style={selStyle("assistant")} value={f.assistant} onChange={e=>set("assistant",e.target.value)}>
-              <option value="">-- Select</option>
-              {ASSISTANTS.map(o=><option key={o} value={o}>{o}</option>)}
-            </select>
-            {errors.assistant&&<div style={{fontSize:11,color:C.danger,marginTop:3}}>{errors.assistant}</div>}
-            <div style={{fontSize:10,color:"#9CA3AF",marginTop:3}}>Loaded from your configured sheet</div>
-          </div>
-        </div>
-
-        {/* Loan Amounts section */}
-        <div style={{border:"1.5px dashed #D1D5DB",borderRadius:8,padding:"16px",marginTop:20,marginBottom:20}}>
-          <div style={{fontSize:11,fontWeight:700,color:"#374151",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:14}}>Loan Amounts (&#8377; Crores) — Leave Blank if N/A</div>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-            <div>
-              <label style={lblStyle}>Term Loan (TL)</label>
-              <input style={inpStyle("termLoan")} type="number" step="0.01" value={f.termLoan} onChange={e=>set("termLoan",e.target.value)} placeholder="e.g., 1.25"/>
-            </div>
-            <div>
-              <label style={lblStyle}>Cash Credit (CC)</label>
-              <input style={inpStyle("cashCredit")} type="number" step="0.01" value={f.cashCredit} onChange={e=>set("cashCredit",e.target.value)} placeholder="e.g., 2.00"/>
-            </div>
-            <div>
-              <label style={lblStyle}>Bank Guarantee (BG)</label>
-              <input style={inpStyle("bankGuarantee")} type="number" step="0.01" value={f.bankGuarantee} onChange={e=>set("bankGuarantee",e.target.value)} placeholder="e.g., 0.50"/>
-            </div>
-            <div>
-              <label style={lblStyle}>Letter of Credit (LC)</label>
-              <input style={inpStyle("letterOfCredit")} type="number" step="0.01" value={f.letterOfCredit} onChange={e=>set("letterOfCredit",e.target.value)} placeholder="e.g., 0.75"/>
-            </div>
-            <div>
-              <label style={lblStyle}>Overdraft (OD)</label>
-              <input style={inpStyle("overdraft")} type="number" step="0.01" value={f.overdraft} onChange={e=>set("overdraft",e.target.value)} placeholder="e.g., 0.30"/>
-            </div>
-            <div>
-              <label style={lblStyle}>Loan Against Property (LAP)</label>
-              <input style={inpStyle("lap")} type="number" step="0.01" value={f.lap} onChange={e=>set("lap",e.target.value)} placeholder="e.g., 1.00"/>
-            </div>
-            <div>
-              <label style={lblStyle}>Sublimit of CC (LC/BG/WCDL)</label>
-              <input style={inpStyle("sublimitCC")} type="number" step="0.01" value={f.sublimitCC} onChange={e=>set("sublimitCC",e.target.value)} placeholder="0.01"/>
-            </div>
-          </div>
-          <div style={{fontSize:10,color:"#9CA3AF",marginTop:10}}>Numbers only. Use up to 2 decimals.</div>
-        </div>
-
-        {/* Upload Attachment */}
-        <div style={{marginBottom:24}}>
-          <div style={{fontSize:11,fontWeight:700,color:"#374151",textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:8}}>Upload Attachment (Optional)</div>
-          <div style={{display:"flex",alignItems:"center",gap:10}}>
-            <label style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 14px",borderRadius:6,border:"1px solid #D1D5DB",background:"#F9FAFB",cursor:"pointer",fontSize:12,fontWeight:600,color:C.text}}>
-              <Ic n="upload" s={13} c={C.muted}/> Choose File
-              <input type="file" style={{display:"none"}} onChange={e=>set("attachment",e.target.files[0]?e.target.files[0].name:null)}/>
-            </label>
-            <span style={{fontSize:12,color:"#9CA3AF"}}>{f.attachment||"No file chosen"}</span>
-          </div>
-          <div style={{fontSize:10,color:"#9CA3AF",marginTop:5}}>Max ~10-15 MB recommended</div>
-        </div>
-
-        {/* Action buttons */}
-        <div style={{display:"flex",alignItems:"center",gap:10}}>
-          <button style={{...btn("primary"),padding:"10px 28px",fontSize:14,minWidth:90}} onClick={handleSubmit} disabled={busy}>{busy?"Saving...":"Submit"}</button>
-          <button style={{...btn("outline"),padding:"10px 20px",fontSize:14}} onClick={reset}>Reset</button>
-          <button style={{...btn("ghost"),padding:"10px 20px",fontSize:14,color:"#6B7280"}} onClick={onCancel}>Cancel</button>
-        </div>
+        {/* Live summary (desktop: right side sticky; mobile: neeche) */}
+        <div>{Summary}</div>
       </div>
     </div>
   );
 }
+// Team Leader naam → uski team(s): "CA Mohd. Mustaqueem" → III, "CA Danesh Sahu" → I, II
+function suggestTeams(tl){
+  const words=String(tl||"").toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(w=>w.length>=4&&!["mohd","sahu","chopda","pagaria"].includes(w));
+  if(!words.length) return [];
+  return ASSISTANTS.filter(a=>{const n=String(a).toLowerCase();return words.some(w=>n.includes(w));});
+}
+const LOAN_FIELDS=[["termLoan","Term Loan (TL)"],["cashCredit","Cash Credit (CC)"],["bankGuarantee","Bank Guarantee (BG)"],["letterOfCredit","Letter of Credit (LC)"],["overdraft","Overdraft (OD)"],["lap","Loan Against Property (LAP)"],["sublimitCC","Sublimit of CC (LC/BG/WCDL)"]];
 
 // FORM 2
 function Form2({jobCode,existingBanks,onSubmit,onCancel}){
