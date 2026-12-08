@@ -999,6 +999,9 @@ export default function AIChatWidget() {
   const [cfgDraft, setCfgDraft] = useState({ mode: "gas", gasUrl: "", gasKey: "" });
   const [cfgMsg, setCfgMsg] = useState("");
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 640);
+  // Mobile shell ka hide/unhide toggle — floating chat button bhi chhupe
+  const [fabsHidden, setFabsHidden] = useState(() => !!window.__FMS_FABS_HIDDEN__);
+  useEffect(() => { setFabsHidden(!!window.__FMS_FABS_HIDDEN__); const h = (e) => setFabsHidden(!!(e.detail && e.detail.hidden)); window.addEventListener("fms:fabs", h); return () => window.removeEventListener("fms:fabs", h); }, []);
   const [limCfg, setLimCfg] = useState(null);       // Vercel env: {user:{limit,gapHours}, admin:{...}}
   const [usageAll, setUsageAll] = useState({});     // Firestore settings/aiChatUsage
   const [limMsg, setLimMsg] = useState("");
@@ -1358,7 +1361,7 @@ export default function AIChatWidget() {
   return (
     <>
       {/* Floating toggle button */}
-      {!(open && isFull) && (
+      {!(open && isFull) && !(fabsHidden && !open) && (
         <button
           onClick={() => setOpen((v) => !v)}
           aria-label="AI Chat Assistant"
