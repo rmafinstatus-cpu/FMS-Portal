@@ -56,6 +56,9 @@ const Icon = ({ n, s = 16, c = "currentColor" }) => {
   if (n === "settings")return <svg {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>;
   if (n === "shield")  return <svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>;
   if (n === "user")    return <svg {...p}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+  if (n === "upload")  return <svg {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
+  if (n === "chevdown") return <svg {...p} strokeWidth="2.5"><polyline points="6 9 12 15 18 9"/></svg>;
+  if (n === "chevup")   return <svg {...p} strokeWidth="2.5"><polyline points="18 15 12 9 6 15"/></svg>;
   if (n === "plus")    return <svg {...p} strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
   if (n === "alert")   return <svg {...p}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
   if (n === "bank")    return <svg {...p}><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>;
@@ -529,6 +532,8 @@ export function MobileDrawer({ open, onClose, currentUser, page, onNavigate, das
       { key: "admin",      label: "User Management", icon: "shield" },
       { key: "settings",  label: "Step Settings",    icon: "settings" },
       { key: "dashbuilder", label: "Dashboard Builder", icon: "chart2" },
+      { key: "docupload",  label: "Document Upload",  icon: "upload" },
+      { key: "teamdoers",  label: "Team & Doers",     icon: "user" },
     ] : []),
   ];
 
@@ -659,13 +664,13 @@ export function MobileDrawer({ open, onClose, currentUser, page, onNavigate, das
 }
 
 // ── FAB (Floating Action Button) ─────────────────────────────
-export function MobileFAB({ onPress, visible = true }) {
+export function MobileFAB({ onPress, visible = true, bottom = 24, right = 20 }) {
   if (!visible) return null;
   return (
     <button
       onClick={onPress}
       style={{
-        position: "fixed", bottom: 24, right: 20, zIndex: 200,
+        position: "fixed", bottom, right, zIndex: 200,
         width: 56, height: 56, borderRadius: "50%", border: "none",
         background: "linear-gradient(135deg,#1557A0,#2196F3)",
         boxShadow: "0 6px 20px rgba(33,150,243,0.45)",
@@ -690,6 +695,14 @@ export function MobileShell({
   messages, children,
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Floating buttons (New Project + AI Chat) — upar-neeche stack, hide/unhide (default hidden)
+  // Default: hidden — ⌃ tab dabane par dikhenge (har baar app khulne par hidden se shuru)
+  const [fabsHidden, setFabsHidden] = useState(() => { window.__FMS_FABS_HIDDEN__ = true; return true; });
+  useEffect(() => {
+    window.__FMS_FABS_HIDDEN__ = fabsHidden;
+    window.dispatchEvent(new CustomEvent("fms:fabs", { detail: { hidden: fabsHidden } }));
+  }, [fabsHidden]);
+  useEffect(() => () => { window.__FMS_FABS_HIDDEN__ = false; window.dispatchEvent(new CustomEvent("fms:fabs", { detail: { hidden: false } })); }, []);
 
   const PAGE_TITLES = {
     dashboard: "Dashboard",
@@ -699,6 +712,8 @@ export function MobileShell({
     settings: "Step Settings",
     dashbuilder: "Dashboard Builder",
     form1: "New Project",
+    docupload: "Document Upload",
+    teamdoers: "Team & Doers",
     detail: "Project Detail",
     inbox: "My Messages",
   };
@@ -745,12 +760,35 @@ export function MobileShell({
       />
 
       {/* Page content */}
-      <div style={{ paddingTop: 64, paddingBottom: showFAB ? 90 : 24, paddingLeft: 14, paddingRight: 14 }}>
+      <div style={{ paddingTop: 64, paddingBottom: fabsHidden ? 40 : (showFAB ? 160 : 90), paddingLeft: 14, paddingRight: 14 }}>
         {children}
       </div>
 
-      {/* FAB */}
-      {showFAB && <MobileFAB onPress={() => onNavigate("form1")} />}
+      {/* FAB — AI Chat (neeche, bottom 22) ke theek upar */}
+      {showFAB && !fabsHidden && <MobileFAB onPress={() => onNavigate("form1")} bottom={90} right={22} />}
+
+      {/* Hide / Unhide toggle — dono floating buttons ke liye */}
+      <button
+        type="button"
+        onClick={() => setFabsHidden(h => !h)}
+        aria-label={fabsHidden ? "Show buttons" : "Hide buttons"}
+        title={fabsHidden ? "Buttons dikhao" : "Buttons chhupao"}
+        style={fabsHidden ? {
+          position: "fixed", bottom: 22, right: 0, zIndex: 300,
+          width: 26, height: 48, border: "none", borderRadius: "10px 0 0 10px",
+          background: "linear-gradient(135deg,#1557A0,#2196F3)", boxShadow: "0 4px 14px rgba(13,33,55,0.3)",
+          display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0,
+          WebkitTapHighlightColor: "transparent",
+        } : {
+          position: "fixed", bottom: showFAB ? 154 : 86, right: 36, zIndex: 300,
+          width: 28, height: 28, border: "1px solid #E2E8F0", borderRadius: "50%",
+          background: "#fff", boxShadow: "0 3px 10px rgba(13,33,55,0.18)",
+          display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0,
+          WebkitTapHighlightColor: "transparent",
+        }}
+      >
+        <Icon n={fabsHidden ? "chevup" : "chevdown"} s={fabsHidden ? 16 : 14} c={fabsHidden ? "#fff" : "#475569"} />
+      </button>
     </div>
   );
 }
