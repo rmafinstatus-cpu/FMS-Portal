@@ -2470,18 +2470,23 @@ function DocUploadPage({cases,currentUser}){
 // ═════════════════════════════════════════════════════════════════════
 const DEFAULT_TEAM_CFG={...{"levels": ["Team Leader", "Assistant", "Sr. Article", "Jr. Article", "Doc. Assistant", "Search & Valuation", "Field Staff"], "teams": ["I - Danesh Sir", "II - Danesh Sir", "III - Mustaqueem Sir", "IV - Anubhuti Ma'am", "V - Pulkit Sir"], "members": {"I - Danesh Sir": {"Team Leader": "Danesh Sir", "Assistant": "Aanya Agrawal", "Sr. Article": "Khusal Kotak–Article", "Jr. Article": "Surykant Rathore", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "II - Danesh Sir": {"Team Leader": "Danesh Sir", "Assistant": "Yes Jain", "Sr. Article": "Abhimanyu Agrawal", "Jr. Article": "Surykant Rathore", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "III - Mustaqueem Sir": {"Team Leader": "Mustaqueem Sir", "Assistant": "Yes Sharma", "Sr. Article": "Mridul Tejwani-Article", "Jr. Article": "Rohit Shankar sahu", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "IV - Anubhuti Ma'am": {"Team Leader": "Anubhuti Maam", "Assistant": "Gungun Mishra", "Sr. Article": "Krishna Agrawal", "Jr. Article": "", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "V - Pulkit Sir": {"Team Leader": "Pulkit Sir", "Assistant": "Pulkit Sir", "Sr. Article": "Pulkit Sir", "Jr. Article": "Pulkit Sir", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Pulkit Sir", "Field Staff": "Pulkit Sir"}}, "tasks": [{"name": "Primary Checklist Issue", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Primary Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Secondary Checklist Issue", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Secondary Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue -1", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC1 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue - 2", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC2 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue- 3", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC3 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue- 4", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC4 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparation of Set (Soft Copy)", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Dharni Verma - PC"}}, {"name": "Preparation of Set (Hard copy)", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Dharni Verma - PC"}}, {"name": "One Pager", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Submit Set to the Bank", "map": "", "doers": {"I - Danesh Sir": "Khemraj", "II - Danesh Sir": "Khemraj", "III - Mustaqueem Sir": "Khemraj", "IV - Anubhuti Ma'am": "Khemraj", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Receiving copy (Set)", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Project Report / CMA Preparation", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Review DPR / CMA by Team Head", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Confirmation DPR / CMA by Client", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Sent DPR / CMA to Bank", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparation of Board Note", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "prepration of Loan Application Form", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Initiate The Process of Search Report", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft Copy of Search Report", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Finalise and Obatin Complete Legal Search of Primary and Collateral", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Initiate the process of Valuation Report", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft Valuation Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Complete Valuation of Primary and Collateral Property", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Assign TEV consultant and Obtain Quotation", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Confirmation of Quotation and Sending Primary Documents (TEV)", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft TEV Report and Review of Report With Comments on changes", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Final TEV Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Assign Consultant and provide information as per Checklist for DDR and ROC Search", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain DDR Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain ROC Search Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparing Query Reply Format and Collecting Initial Documents with Reply", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Review Query by team Head and final Preparation", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Submit Query to bank with all documents", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Sanction Letter and Prepare Summary", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Discussion with Clients and Banks on sanction Terms", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Accept Sanction Letter and Prepare Amendment Letter for Revision of Terms", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Complete Documentation as per Sanction Letter", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Ensure Completion of Pre Disbursement Condition as mentioned in Sanction Letter", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Disbursement of Term Loan", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}]},
   phones:{},
+  emails:{},               // doer ka Email (Gmail) — doer naam → email
   sheetDoer:true,          // step shuru hone par Sheet ke Doer column me doer naam
   logDoer:true,            // Log sheet me "Doer Assigned" rows (column J = Doer)
   completeDoer:"assigned", // step complete par Sheet Doer: "assigned" (matrix doer) | "user" (mark done karne wala, purana)
   completeDoerOn:true,     // OFF = Mark Done / status sync par Sheet ka Doer column NAHI bharega (Actual/Status/Remark + Log sheet same)
   wa:{enabled:false,productId:"",phoneId:"",token:"",
     template:"🔔 *New Task Assigned*\n\nDear {doer},\n\n*Task:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nPlease start this task at the earliest.\n— RMA FINANCE"},
+  // Email (Gmail) — Sheet Webhook (Apps Script MailApp) se, WhatsApp se alag ON/OFF
+  mail:{enabled:false,
+    subject:"New Task Assigned – {task} | {client} ({code})",
+    template:"Dear {doer},\n\nA new task has been assigned to you.\n\nTask: {task}\nStep: {step}\nProject: {client} ({code})\n{bankLine}Team: {team}\n\nPlease start this task at the earliest.\n\nRegards,\nRMA FINANCE"},
 };
 const TEAM_DOC="teamDoerCfg",WA_SENT_DOC="doerWaSent",WA_LOG_DOC="doerWaLog";
 const _nk=(s)=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const _teamShared={data:null,subs:new Set(),on:false};
 const _OLD_WA_TPL="🔔 *Naya Kaam Assign Hua*\n\nNamaste {doer},\n\n*Kaam:* {task}\n*Step:* {step}\n*Project:* {client} ({code})\n{bankLine}*Team:* {team}\n\nKripya kaam shuru karein.\n— RMA FINANCE";
-const _withTeamDefaults=(d)=>{const x={...DEFAULT_TEAM_CFG,...(d||{})};x.wa={...DEFAULT_TEAM_CFG.wa,...((d&&d.wa)||{})};if(!x.wa.template||x.wa.template===_OLD_WA_TPL)x.wa.template=DEFAULT_TEAM_CFG.wa.template;x.phones={...((d&&d.phones)||{})};return x;};
+const _withTeamDefaults=(d)=>{const x={...DEFAULT_TEAM_CFG,...(d||{})};x.wa={...DEFAULT_TEAM_CFG.wa,...((d&&d.wa)||{})};if(!x.wa.template||x.wa.template===_OLD_WA_TPL)x.wa.template=DEFAULT_TEAM_CFG.wa.template;x.phones={...((d&&d.phones)||{})};x.mail={...DEFAULT_TEAM_CFG.mail,...((d&&d.mail)||{})};if(!x.mail.subject)x.mail.subject=DEFAULT_TEAM_CFG.mail.subject;if(!x.mail.template)x.mail.template=DEFAULT_TEAM_CFG.mail.template;x.emails={...((d&&d.emails)||{})};return x;};
 const _publishTeamCfg=(raw)=>{_teamShared.data=_withTeamDefaults(raw);_teamShared.subs.forEach(f=>f(_teamShared.data));};
 function ensureTeamListener(){
   if(_teamShared.on) return;_teamShared.on=true;
@@ -2514,7 +2519,7 @@ const saveTeamCfg=async(cfg)=>{
   const snap=await _fsGetDoc(ref);
   const got=snap.exists()?snap.data():null;
   const w1=(clean.wa||{}),w2=((got&&got.wa)||{});
-  if(!got||w1.productId!==w2.productId||w1.phoneId!==w2.phoneId||w1.token!==w2.token||!!w1.enabled!==!!w2.enabled)
+  if(!got||w1.productId!==w2.productId||w1.phoneId!==w2.phoneId||w1.token!==w2.token||!!w1.enabled!==!!w2.enabled||!!((clean.mail||{}).enabled)!==!!(((got&&got.mail)||{}).enabled))
     throw new Error("Save verify failed — Firestore me data nahi mila. Internet check karke dobara Save karein.");
   _publishTeamCfg(got);
   return got;
@@ -2627,6 +2632,18 @@ async function sendDoerWhatsApp(wa,to,message){
 }
 let _waQueue=Promise.resolve();
 const _queueWa=(fn)=>{_waQueue=_waQueue.then(fn).then(()=>new Promise(r=>setTimeout(r,1500))).catch(()=>{});return _waQueue;};
+// Email (Gmail) — Sheet Webhook ke DOER_MAIL se (Apps Script MailApp), ek-ek karke
+const doerEmail=(e)=>{const v=String(e||"").trim();return /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v)?v:"";};
+async function sendDoerMail(to,subject,body){
+  if(!getSheetWebhookUrl()) throw new Error("Sheet Webhook URL set nahi hai");
+  const mailId=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+  const d=await sendToRawDataSheet("DOER_MAIL",{mailId,to,subject,body,senderName:"RMA FINANCE"});
+  if(!d) throw new Error("Webhook se response nahi mila (internet / webhook URL / Apps Script update check karein)");
+  if(d.success===false) throw new Error(d.error||"Mail failed");
+  return d;
+}
+let _mailQueue=Promise.resolve();
+const _queueMail=(fn)=>{_mailQueue=_mailQueue.then(fn).then(()=>new Promise(r=>setTimeout(r,1000))).catch(()=>{});return _mailQueue;};
 // Sheet Doer column likhna — FMS1/FMS2 ki row RAW DATA / RAW DATA2 se thodi der baad banti hai
 // (Form 1 / Bank Submit ke turant baad "row nahi mili"). Isliye sirf us error pe dobara koshish.
 async function sendSheetDoerWithRetry(type,payload){
@@ -2661,8 +2678,10 @@ async function processDoerEvents(prev,next){
     ensureTeamListener();
     const cfg=getTeamCfg();const wa=cfg.wa||{};
     const waOn=!!(wa.enabled&&wa.productId&&wa.phoneId&&wa.token);
+    const mail=cfg.mail||{};const mailOn=!!(mail.enabled&&getSheetWebhookUrl());
+    const msgOn=waOn||mailOn;
     const logOn=cfg.logDoer!==false;
-    if(!waOn&&cfg.sheetDoer===false&&!logOn) return;
+    if(!msgOn&&cfg.sheetDoer===false&&!logOn) return;
     const evs=detectDoerEvents(prev,next,getFms1Steps(),getFms2Steps());
     if(!evs.length) return;
     if(evs.length>12){appendWaLog({status:"SKIPPED",client:next.clientName||"",note:"Bulk change ("+evs.length+" steps ek saath) — anti-spam, koi message nahi"});return;}
@@ -2681,7 +2700,7 @@ async function processDoerEvents(prev,next){
         timestamp:new Date().toLocaleString("en-IN"),clientJobCode:next.clientJobCode||next.id||"",caseId:next.id,clientName:next.clientName||"",
         fmsStage:ev.stage==="f1"?"FMS1":"FMS2",bankLabel:bank,stepName:ev.step.name,subStepName:ev.sub?ev.sub.name:"",
         action:"Doer Assigned",user:((window.__FMS_CURRENT_USER__||{}).name)||((window.__FMS_CURRENT_USER__||{}).username)||"",doer}});
-      if(!waOn) return;
+      if(!msgOn) return;
       const task=ev.sub?ev.sub.name:ev.step.name;
       const gk=_nk(doer)+"|"+ev.stage+"|"+ev.step.id+"|"+(ev.sub?ev.sub.id:"-");
       const g=groups[gk]||(groups[gk]={doer,task,step:ev.step,stage:ev.stage,banks:[],keys:[]});
@@ -2692,20 +2711,40 @@ async function processDoerEvents(prev,next){
       try{const fresh=await claimWaKeys(next.id,logRows.map(x=>x.key));logRows.filter(x=>fresh.includes(x.key)).forEach(x=>sendLogToSheet(x.entry));}
       catch(e){console.warn("Doer Assigned log failed:",e);}
     }
-    if(!waOn) return;
+    if(!msgOn) return;
     for(const g of Object.values(groups)){
       const base={client:next.clientName||"",code:next.clientJobCode||"",task:g.task,step:"Step "+g.step.id+" – "+g.step.name,team};
-      if(!g.doer){appendWaLog({status:"SKIPPED",...base,note:"Doer set nahi hai"});continue;}
+      if(!g.doer){appendWaLog({status:"SKIPPED",...base,channel:[waOn&&"WhatsApp",mailOn&&"Email"].filter(Boolean).join(" + "),note:"Doer set nahi hai"});continue;}
+      // ── Email (Gmail) — WhatsApp se alag dedup key ("M|…"), alag ON/OFF ──
+      if(mailOn){
+        const toM=doerEmail((cfg.emails||{})[g.doer]);
+        if(!toM) appendWaLog({status:"SKIPPED",...base,channel:"Email",doer:g.doer,note:"Doer ka Email nahi hai"});
+        else{
+          let freshM=[];
+          try{freshM=await claimWaKeys(next.id,g.keys.map(k=>"M|"+k));}catch(e){appendWaLog({status:"ERROR",...base,channel:"Email",doer:g.doer,note:"Dedup check failed: "+e.message});freshM=null;}
+          if(freshM&&freshM.length){
+            const banksM=[...new Set(g.banks)];
+            const vM={...base,doer:g.doer,bank:banksM.join(", "),bankLine:banksM.length?"Bank: "+banksM.join(", ")+"\n":""};
+            const subj=fillWaTemplate(mail.subject||DEFAULT_TEAM_CFG.mail.subject,vM);
+            const bodyM=fillWaTemplate(mail.template||DEFAULT_TEAM_CFG.mail.template,vM);
+            _queueMail(async()=>{
+              try{await sendDoerMail(toM,subj,bodyM);appendWaLog({status:"SENT",...base,channel:"Email",doer:g.doer,to:toM,bank:banksM.join(", ")});}
+              catch(e){appendWaLog({status:"ERROR",...base,channel:"Email",doer:g.doer,to:toM,note:e.message});}
+            });
+          }
+        }
+      }
+      if(!waOn) continue;
       const to=waPhone((cfg.phones||{})[g.doer]);
-      if(!to){appendWaLog({status:"SKIPPED",...base,doer:g.doer,note:"Doer ka WhatsApp number nahi hai"});continue;}
+      if(!to){appendWaLog({status:"SKIPPED",...base,channel:"WhatsApp",doer:g.doer,note:"Doer ka WhatsApp number nahi hai"});continue;}
       let fresh=[];
-      try{fresh=await claimWaKeys(next.id,g.keys);}catch(e){appendWaLog({status:"ERROR",...base,doer:g.doer,note:"Dedup check failed: "+e.message});continue;}
+      try{fresh=await claimWaKeys(next.id,g.keys);}catch(e){appendWaLog({status:"ERROR",...base,channel:"WhatsApp",doer:g.doer,note:"Dedup check failed: "+e.message});continue;}
       if(!fresh.length) continue; // pehle hi bheja ja chuka
       const banks=[...new Set(g.banks)];
       const message=fillWaTemplate(wa.template||DEFAULT_TEAM_CFG.wa.template,{...base,doer:g.doer,bank:banks.join(", "),bankLine:banks.length?"*Bank:* "+banks.join(", ")+"\n":""});
       _queueWa(async()=>{
-        try{await sendDoerWhatsApp(wa,to,message);appendWaLog({status:"SENT",...base,doer:g.doer,to,bank:banks.join(", ")});}
-        catch(e){appendWaLog({status:"ERROR",...base,doer:g.doer,to,note:e.message});}
+        try{await sendDoerWhatsApp(wa,to,message);appendWaLog({status:"SENT",...base,channel:"WhatsApp",doer:g.doer,to,bank:banks.join(", ")});}
+        catch(e){appendWaLog({status:"ERROR",...base,channel:"WhatsApp",doer:g.doer,to,note:e.message});}
       });
     }
   }catch(e){console.error("Doer notify failed:",e);}
@@ -2780,6 +2819,7 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
   const [busy,setBusy]=useState(false);
   const [paste,setPaste]=useState("");
   const [tst,setTst]=useState({to:"",st:""});
+  const [tstM,setTstM]=useState({to:"",st:""});
   const [log,setLog]=useState([]);
   const [showTok,setShowTok]=useState(false);
   const [editHdr,setEditHdr]=useState(false); // Doer Matrix "Kaam (Task)" header edit
@@ -2817,19 +2857,27 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
     try{await sendDoerWhatsApp(cfg.wa,to,"✅ FMS Portal — Doer WhatsApp test message.\n— RMA FINANCE");setTst(p=>({...p,st:"✓ Sent"}));}
     catch(e){setTst(p=>({...p,st:"⚠ "+e.message}));}
   };
+  const testMail=async()=>{
+    const to=doerEmail(tstM.to);if(!to){setTstM(p=>({...p,st:"⚠ Valid email daalein"}));return;}
+    setTstM(p=>({...p,st:"Sending…"}));
+    try{await sendDoerMail(to,"FMS Portal — Doer Email test","✅ FMS Portal — Doer Email test message.\n\nRegards,\nRMA FINANCE");setTstM(p=>({...p,st:"✓ Sent — inbox / spam check karein"}));}
+    catch(e){setTstM(p=>({...p,st:"⚠ "+e.message}));}
+  };
   const card={background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",border:"1px solid #E3EAF4",padding:20,marginBottom:16};
   const th={fontSize:11,fontWeight:800,color:"#475569",background:"#F1F5F9",padding:"10px 10px",textAlign:"left",position:"sticky",top:0,zIndex:1,whiteSpace:"nowrap",borderBottom:"2px solid #E2E8F0",textTransform:"uppercase",letterSpacing:"0.3px"};
   const td={padding:"5px 8px",borderBottom:"1px solid #F1F5F9",verticalAlign:"middle"};
   const cin={...inp,padding:"6px 8px",fontSize:12};
-  const TABS=[["matrix","Doer Matrix"],["hier","Team Hierarchy"],["phones","WhatsApp Numbers"],["wa","WhatsApp (Maytapi)"],["log","Message Log"]];
+  const TABS=[["matrix","Doer Matrix"],["hier","Team Hierarchy"],["phones","Contacts (WhatsApp / Email)"],["wa","WhatsApp (Maytapi)"],["mail","Email (Gmail)"],["log","Message Log"]];
+  const mailEn=!!(cfg.mail&&cfg.mail.enabled);
   return(
     <div style={{maxWidth:1200,margin:"0 auto"}}>
       <div style={{...card,display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",padding:"16px 20px"}}>
         <div style={{flex:1,minWidth:240}}>
           <div style={{fontSize:17,fontWeight:800,color:C.text}}>Team & Doers</div>
-          <div style={{fontSize:12,color:C.muted,marginTop:3}}>Team-wise kaam ka doer · project me apne aap · Sheet Doer column · doer ko WhatsApp</div>
+          <div style={{fontSize:12,color:C.muted,marginTop:3}}>Team-wise kaam ka doer · project me apne aap · Sheet Doer column · doer ko WhatsApp / Email</div>
         </div>
         <span style={{fontSize:11,fontWeight:800,padding:"4px 10px",borderRadius:20,background:cfg.wa&&cfg.wa.enabled?"#DCFCE7":"#F1F5F9",color:cfg.wa&&cfg.wa.enabled?"#166534":"#64748B"}}>WhatsApp {cfg.wa&&cfg.wa.enabled?"ON":"OFF"}</span>
+        <span style={{fontSize:11,fontWeight:800,padding:"4px 10px",borderRadius:20,background:mailEn?"#DBEAFE":"#F1F5F9",color:mailEn?"#1E40AF":"#64748B"}}>Email {mailEn?"ON":"OFF"}</span>
         {loadSt==="loading"&&<span style={{fontSize:12,color:C.muted}}>Loading saved settings…</span>}
         {loadSt!=="loading"&&loadSt!=="ok"&&<span style={{fontSize:12,fontWeight:700,color:"#B91C1C"}}>{loadSt}</span>}
         {msg&&<span style={{fontSize:12,fontWeight:700,color:msg.startsWith("✓")?"#166534":"#B91C1C"}}>{msg}</span>}
@@ -2946,12 +2994,20 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
       </div>}
 
       {tab==="phones"&&<div style={card}>
-        <div style={{fontSize:12,color:C.muted,marginBottom:12}}>Har doer ka WhatsApp number (10 digit ya 91 ke saath). Number na ho to us doer ko message nahi jaayega (log me "SKIPPED").</div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:10}}>
-          {allNames.map(n=><div key={n} style={{display:"flex",alignItems:"center",gap:8,border:"1px solid #E2E8F0",borderRadius:10,padding:"8px 10px"}}>
-            <span style={{flex:1,fontSize:12,fontWeight:700,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{n}</span>
-            <input style={{...cin,width:150}} placeholder="98XXXXXXXX" value={(cfg.phones||{})[n]||""} onChange={e=>upd(c=>{c.phones={...(c.phones||{}),[n]:e.target.value.replace(/[^\d+ ]/g,"")};return c;})}/>
-            <span style={{fontSize:14}}>{waPhone((cfg.phones||{})[n])?"✅":"—"}</span>
+        <div style={{fontSize:12,color:C.muted,marginBottom:12}}>Har doer ka WhatsApp number (10 digit ya 91 ke saath) aur Email. Jo na ho us channel pe us doer ko message nahi jaayega (log me "SKIPPED").</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(360px,1fr))",gap:10}}>
+          {allNames.map(n=><div key={n} style={{border:"1px solid #E2E8F0",borderRadius:10,padding:"8px 10px"}}>
+            <div style={{fontSize:12,fontWeight:700,color:C.text,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",marginBottom:6}}>{n}</div>
+            <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:5}}>
+              <span style={{fontSize:10,fontWeight:800,color:"#166534",width:62,flexShrink:0}}>WhatsApp</span>
+              <input style={{...cin,flex:1,minWidth:0}} placeholder="98XXXXXXXX" value={(cfg.phones||{})[n]||""} onChange={e=>upd(c=>{c.phones={...(c.phones||{}),[n]:e.target.value.replace(/[^\d+ ]/g,"")};return c;})}/>
+              <span style={{fontSize:14,width:20,textAlign:"center"}}>{waPhone((cfg.phones||{})[n])?"✅":"—"}</span>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:6}}>
+              <span style={{fontSize:10,fontWeight:800,color:"#1E40AF",width:62,flexShrink:0}}>Email</span>
+              <input type="email" style={{...cin,flex:1,minWidth:0}} placeholder="name@gmail.com" autoComplete="off" value={(cfg.emails||{})[n]||""} onChange={e=>upd(c=>{c.emails={...(c.emails||{}),[n]:e.target.value.replace(/\s/g,"")};return c;})}/>
+              <span style={{fontSize:14,width:20,textAlign:"center"}}>{doerEmail((cfg.emails||{})[n])?"✅":((cfg.emails||{})[n]?"⚠":"—")}</span>
+            </div>
           </div>)}
         </div>
       </div>}
@@ -2996,16 +3052,45 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
         </div>
       </div>}
 
+      {tab==="mail"&&<div style={card}>
+        <label style={{display:"flex",alignItems:"center",gap:10,padding:"12px 14px",border:"1px solid "+(mailEn?"#93C5FD":"#E2E8F0"),background:mailEn?"#EFF6FF":"#F8FAFC",borderRadius:10,cursor:"pointer",marginBottom:16}}>
+          <input type="checkbox" checked={mailEn} onChange={e=>upd(c=>{c.mail={...(c.mail||{}),enabled:e.target.checked};return c;})}/>
+          <span style={{fontSize:13,fontWeight:800,color:C.text}}>Doer Email messages ON</span>
+          <span style={{fontSize:11,color:C.muted}}>— WhatsApp se alag. Dono ON, sirf ek, ya dono OFF — jaisa chaho</span>
+        </label>
+        <div style={{fontSize:12,color:C.muted,lineHeight:1.7,marginBottom:14,background:"#F8FAFC",border:"1px solid #E2E8F0",borderRadius:10,padding:"10px 12px"}}>
+          Email <strong>Sheet Webhook (Apps Script)</strong> se jaata hai — us Google account ke Gmail se jisne webhook deploy kiya hai. Koi password / API key nahi chahiye.
+          Wahi kaam, wahi time, wahi anti-spam aur duplicate-check jaise WhatsApp me. {!getSheetWebhookUrl()&&<strong style={{color:"#B91C1C"}}> ⚠ Sheet Webhook URL set nahi hai — email nahi jaayega.</strong>}
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr",gap:12}}>
+          <div><label style={lbl}>Email subject</label>
+            <input style={inp} value={(cfg.mail||{}).subject||""} onChange={e=>upd(c=>{c.mail={...(c.mail||{}),subject:e.target.value};return c;})}/></div>
+          <div><label style={lbl}>Email message</label>
+            <textarea rows={11} style={{...inp,fontFamily:"inherit",fontSize:12}} value={(cfg.mail||{}).template||""} onChange={e=>upd(c=>{c.mail={...(c.mail||{}),template:e.target.value};return c;})}/>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginTop:4}}>
+              <div style={{fontSize:11,color:C.muted,flex:1}}>{"{doer} {task} {step} {client} {code} {bank} {bankLine} {team}"}</div>
+              <button type="button" style={{...btn("ghost"),fontSize:11,padding:"3px 8px"}} onClick={()=>upd(c=>{c.mail={...(c.mail||{}),subject:DEFAULT_TEAM_CFG.mail.subject,template:DEFAULT_TEAM_CFG.mail.template};return c;})}>Reset to default</button>
+            </div></div>
+        </div>
+        <div style={{marginTop:16,paddingTop:14,borderTop:"1px solid #EEF2F7",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+          <input type="email" style={{...inp,width:240}} placeholder="Test email" value={tstM.to} onChange={e=>setTstM({to:e.target.value.trim(),st:""})}/>
+          <button style={{...btn("success"),fontSize:12}} onClick={testMail}>Send test</button>
+          <span style={{fontSize:12,fontWeight:700,color:tstM.st.startsWith("✓")?"#166534":tstM.st.startsWith("⚠")?"#B91C1C":C.muted}}>{tstM.st}</span>
+          <span style={{fontSize:11,color:C.muted}}>(test ke liye Save zaroori nahi · Apps Script update hona chahiye)</span>
+        </div>
+      </div>}
+
       {tab==="log"&&<div style={card}>
-        <div style={{fontSize:12,color:C.muted,marginBottom:10}}>Aakhri 300 doer messages (SENT / SKIPPED / ERROR).</div>
+        <div style={{fontSize:12,color:C.muted,marginBottom:10}}>Aakhri 300 doer messages — WhatsApp aur Email (SENT / SKIPPED / ERROR).</div>
         <div style={{overflow:"auto",maxHeight:"62vh"}}>
           <table style={{borderCollapse:"collapse",width:"100%",fontSize:12}}>
-            <thead><tr>{["Time","Status","Doer","Kaam","Project","Bank","Note"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Time","Channel","Status","Doer","Kaam","Project","Bank","Note"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
             <tbody>{log.map((x,i)=><tr key={i}>
               <td style={{...td,whiteSpace:"nowrap"}}>{x.at}</td>
+              <td style={{...td,whiteSpace:"nowrap",fontWeight:700,color:x.channel==="Email"?"#1E40AF":"#166534"}}>{x.channel||(x.doer?"WhatsApp":"")}</td>
               <td style={td}><span style={{fontSize:10,fontWeight:800,padding:"2px 8px",borderRadius:20,background:x.status==="SENT"?"#DCFCE7":x.status==="ERROR"?"#FEE2E2":"#F1F5F9",color:x.status==="SENT"?"#166534":x.status==="ERROR"?"#B91C1C":"#64748B"}}>{x.status}</span></td>
               <td style={td}>{x.doer||""}</td><td style={td}>{x.task||""}</td><td style={td}>{x.client||""}{x.code?" ("+x.code+")":""}</td><td style={td}>{x.bank||""}</td><td style={{...td,color:C.muted}}>{x.note||""}</td>
-            </tr>)}{!log.length&&<tr><td style={{...td,color:C.muted}} colSpan={7}>No messages yet.</td></tr>}</tbody>
+            </tr>)}{!log.length&&<tr><td style={{...td,color:C.muted}} colSpan={8}>No messages yet.</td></tr>}</tbody>
           </table>
         </div>
       </div>}
