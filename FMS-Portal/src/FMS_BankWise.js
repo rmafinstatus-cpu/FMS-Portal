@@ -1536,7 +1536,7 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
 }
 
 // BANK-WISE FMS2 STEP TRACKER (new — per bank)
-function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s,currentUser,isAdmin=false,onSyncToSheet,onLogActivity,hideBankBar:hideBar=false,docCode,docMap,doerCtx}){
+function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s,currentUser,isAdmin=false,onSyncToSheet,onLogActivity,hideBankBar:hideBar=false,docCode,docMap,doerCtx,bankDrops}){
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const fms2Steps=f2s||getFms2Steps();
@@ -1549,22 +1549,23 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
     <div style={{padding:"20px"}}>
       {/* Bank selector tabs — hideBar ho to sirf chhupta hai, steps pehle bank (selBank) par hi kaam karte hain */}
       {!hideBar&&<div style={{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap"}}>
-        {banks.map((b,i)=>(
-          <button key={i} onClick={()=>{setSelBank(i);setExp(null);}} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"10px 16px",borderRadius:10,border:"2px solid "+(selBank===i?C.accent:C.border),background:selBank===i?"#EFF6FF":"#fff",cursor:"pointer",fontFamily:"inherit",minWidth:130,transition:"all 0.15s"}}>
-            <span style={{fontWeight:800,fontSize:12,color:selBank===i?C.accent:C.text}}>{b.bank}</span>
+        {banks.map((b,i)=>{const _dr=bankDrops&&bankDrops[i];const _d=!!(_dr&&_dr.dropped);return(
+          <button key={i} title={_d?"Bank Drop: "+_dr.why:undefined} onClick={()=>{setSelBank(i);setExp(null);}} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"10px 16px",borderRadius:10,border:"2px solid "+(selBank===i?(_d?"#EF4444":C.accent):(_d?"#FCA5A5":C.border)),background:selBank===i?(_d?"#FEF2F2":"#EFF6FF"):(_d?"#FFF7F7":"#fff"),cursor:"pointer",fontFamily:"inherit",minWidth:130,transition:"all 0.15s",position:"relative"}}>
+            {_d&&<span style={{position:"absolute",top:-8,right:-6}}><DropTag info={_dr} small/></span>}
+            <span style={{fontWeight:800,fontSize:12,color:_d?"#B91C1C":(selBank===i?C.accent:C.text),textDecoration:_d?"line-through":"none"}}>{b.bank}</span>
             <span style={{fontSize:10,color:C.muted,marginTop:2}}>{b.branch}</span>
             <div style={{marginTop:6,display:"flex",alignItems:"center",gap:6}}>
               <div style={{width:50,height:5,background:"#E5E7EB",borderRadius:3,overflow:"hidden"}}><div style={{width:bankPct[i]+"%",height:"100%",background:bankPct[i]>=75?"#22C55E":bankPct[i]>=40?"#3B82F6":"#F59E0B",borderRadius:3}}/></div>
               <span style={{fontSize:10,fontWeight:700,color:bankPct[i]>=75?"#166534":bankPct[i]>=40?C.accent:C.warning}}>{bankPct[i]}%</span>
             </div>
           </button>
-        ))}
+        );})}
       </div>}
 
       {/* Selected bank header */}
       {!hideBar&&<div style={{background:"linear-gradient(135deg,#EFF6FF,#DBEAFE)",border:"1px solid #BFDBFE",borderRadius:10,padding:"12px 16px",marginBottom:16,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div>
-          <div style={{fontWeight:800,fontSize:14,color:C.primary}}><Ic n="bank" s={14} c={C.primary}/> {banks[selBank].bank}</div>
+          <div style={{fontWeight:800,fontSize:14,color:C.primary,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}><Ic n="bank" s={14} c={C.primary}/> {banks[selBank].bank} <DropTag info={bankDrops&&bankDrops[selBank]}/></div>
           <div style={{fontSize:12,color:C.muted,marginTop:2}}>Branch: {banks[selBank].branch} | RM: {banks[selBank].rm} | Rs.{banks[selBank].amount} Cr</div>
         </div>
         <div style={{textAlign:"right"}}>
@@ -3808,7 +3809,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       {doerBar}
       {gs.f1.length>0&&<>{both&&subHdr("Project-level steps")}<StepTracker stepDef={gs.f1} stepData={data.fms1} color={col} onChange={updFms1} canEdit={canEdit} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms1StepToSheet} onLogActivity={logActivity} docCode={data.clientJobCode||""} docMap={docMap} docStage="f1" doerCtx={{c:data,stage:"f1",canSet:canEdit&&!clientView,onSet:setDoerOv}}/></>}
       {gs.f2.length>0&&<>{both&&subHdr("Bank-wise steps")}{data.form2Submitted
-        ?<BankWiseFms2Tracker banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={gs.f2} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity} hideBankBar={_hideBar} docCode={data.clientJobCode||""} docMap={docMap} doerCtx={{c:data,stage:"f2",canSet:canEdit&&!clientView,onSet:setDoerOv}}/>
+        ?<BankWiseFms2Tracker bankDrops={banks.map((_,bi)=>bankDropInfo(data,bi))} banks={banks} bankFms2={data.bankFms2||{}} onChange={updBankFms2} canEdit={canEdit} fms2Steps={gs.f2} currentUser={currentUser} isAdmin={isAdmin} onSyncToSheet={syncFms2StepToSheet} onLogActivity={logActivity} hideBankBar={_hideBar} docCode={data.clientJobCode||""} docMap={docMap} doerCtx={{c:data,stage:"f2",canSet:canEdit&&!clientView,onSet:setDoerOv}}/>
         :(<div style={{padding:"32px 24px",textAlign:"center"}}><Ic n="lock" s={28} c={C.muted}/><div style={{fontSize:14,fontWeight:700,color:C.text,marginTop:12,marginBottom:6}}>{g==="fms2"?FN("fms2")+" Locked":"Bank-wise steps locked"}</div><div style={{fontSize:12,color:C.muted}}>Submit Form 2 to activate {FN("fms2")} bank-wise processing</div></div>)}</>}
     </>);
   };
@@ -4004,6 +4005,8 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                         {banks.map((_,bi)=>{
                           const bp=calcPct((data.bankFms2&&data.bankFms2[bi])||{},fms2Steps);
                           const bname=banks[bi].bank.replace(/State Bank of |Punjab National |Bank of |Canara |Union /,"").slice(0,7);
+                          const _dr=bankDropInfo(data,bi);
+                          if(_dr.dropped) return <span key={bi} title={"Bank Drop: "+_dr.why} style={{fontSize:9,fontWeight:700,padding:"1px 6px",borderRadius:20,background:"#FEF2F2",color:"#B91C1C",border:"1px solid #FCA5A5"}}>✕ <span style={{textDecoration:"line-through"}}>{bname}</span>: Drop</span>;
                           return <span key={bi} style={{fontSize:9,fontWeight:700,padding:"1px 6px",borderRadius:20,background:bp===100?"#F0FDF4":bp>0?"#EFF6FF":"#F8FAFC",color:bp===100?"#166534":bp>0?"#1E40AF":C.muted,border:"1px solid "+(bp===100?"#86EFAC":bp>0?"#BFDBFE":"#E5E7EB")}}>{bname}: {bp}%</span>;
                         })}
                       </div>
@@ -4152,8 +4155,9 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                       const bd=(data.bankFms2&&data.bankFms2[bi])||initSteps(fms2Steps);
                       const bp=calcPct(bd,fms2Steps);
                       const markedDel=editingResponse&&(respDraft?.delBanks||[]).includes(bi);
+                      const _dr=bankDropInfo(data,bi);const _d=_dr.dropped;
                       return(
-                        <div key={bi} style={{border:"1.5px solid "+(markedDel?"#FCA5A5":"#BFDBFE"),borderRadius:12,overflow:"hidden",opacity:markedDel?0.6:1,position:"relative"}}>
+                        <div key={bi} title={_d?"Bank Drop: "+_dr.why:undefined} style={{border:"1.5px solid "+(markedDel?"#FCA5A5":_d?"#FCA5A5":"#BFDBFE"),borderRadius:12,overflow:"hidden",opacity:markedDel?0.6:1,position:"relative"}}>
                           {editingResponse&&(
                             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,padding:"6px 10px",background:markedDel?"#FEE2E2":"#FEF2F2",borderBottom:"1px solid #FECACA"}}>
                               <span style={{fontSize:10,fontWeight:700,color:"#B91C1C"}}>{markedDel?"Will be deleted on Save":""}</span>
@@ -4163,13 +4167,14 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                             </div>
                           )}
                           {/* Bank card header */}
-                          <div style={{background:"linear-gradient(135deg,#EFF6FF,#DBEAFE)",padding:"10px 14px",borderBottom:"1px solid #BFDBFE",display:"flex",alignItems:"center",gap:8}}>
-                            <div style={{width:24,height:24,borderRadius:6,background:"#3B82F6",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic n="bank" s={12} c="#fff"/></div>
+                          <div style={{background:_d?"linear-gradient(135deg,#FEF2F2,#FEE2E2)":"linear-gradient(135deg,#EFF6FF,#DBEAFE)",padding:"10px 14px",borderBottom:"1px solid "+(_d?"#FECACA":"#BFDBFE"),display:"flex",alignItems:"center",gap:8}}>
+                            <div style={{width:24,height:24,borderRadius:6,background:_d?"#EF4444":"#3B82F6",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{_d?<span style={{color:"#fff",fontWeight:900,fontSize:13,lineHeight:1}}>✕</span>:<Ic n="bank" s={12} c="#fff"/>}</div>
                             {!editingResponse?(
-                              <div style={{fontWeight:800,fontSize:12,color:"#1E40AF"}}>{bank.bank}</div>
+                              <div style={{fontWeight:800,fontSize:12,color:_d?"#B91C1C":"#1E40AF",textDecoration:_d?"line-through":"none",flex:1,minWidth:0}}>{bank.bank}</div>
                             ):(
                               <input style={{...inp,fontSize:12,fontWeight:800,padding:"5px 8px",background:"#fff"}} value={respDraft.banks[bi]?.bank||""} onChange={e=>updRespBank(bi,"bank",e.target.value)} placeholder="Bank Name"/>
                             )}
+                            <DropTag info={_dr}/>
                           </div>
                           {/* Bank card body */}
                           <div style={{padding:"12px 14px",background:"#fff"}}>
@@ -4188,7 +4193,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
                             )}
                             <div style={{height:5,background:"#E5E7EB",borderRadius:3,overflow:"hidden",marginBottom:5}}><div style={{width:bp+"%",height:"100%",background:bp>=75?"#22C55E":bp>=40?"#3B82F6":"#F59E0B",borderRadius:3,transition:"width 0.4s"}}/></div>
                             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                              <span style={{fontSize:9,fontWeight:700,color:"#3B82F6",textTransform:"uppercase",letterSpacing:"0.5px"}}>BANK {bi+1} OF {banks.length}</span>
+                              <span style={{fontSize:9,fontWeight:700,color:_d?"#B91C1C":"#3B82F6",textTransform:"uppercase",letterSpacing:"0.5px"}}>BANK {bi+1} OF {banks.length}{_d?" · DROPPED":""}</span>
                               <span style={{fontSize:11,fontWeight:800,color:bp>=75?"#166534":bp>=40?"#1D4ED8":"#92650A"}}>{bp}%</span>
                             </div>
                           </div>
@@ -6921,6 +6926,18 @@ const psStamp=(entry,scope,bi)=>{
   if(scope==="fms1") ma.p=now; else ma.banks={...(ma.banks||{}),[bi]:now};
   return ma;
 };
+
+// Bank Drop hai ya nahi — (1) FMS2 ke kisi step ka status "Drop Project", ya (2) Project Status me bank = Drop
+// Sirf dikhane ke liye (✕ Drop mark) — koi data / logic nahi badalta.
+function bankDropInfo(c,bi){
+  const bd=((c&&c.bankFms2)||{})[bi]||{};
+  const hit=Object.entries(bd).find(([,x])=>x&&x.status==="Drop Project");
+  if(hit) return {dropped:true,why:"Step "+hit[0]+" — Drop Project"};
+  const st=(((getProjectStatusCfg()||{}).statuses||{})[c&&c.id])||{};
+  if(psToArr((st.banks||{})[bi]).includes("drop")) return {dropped:true,why:"Project Status — Drop"};
+  return {dropped:false,why:""};
+}
+const DropTag=({info,small})=>info&&info.dropped?<span title={"Bank Drop: "+info.why} style={{display:"inline-flex",alignItems:"center",gap:3,fontSize:small?9:10,fontWeight:800,padding:small?"0 5px":"2px 8px",borderRadius:20,background:"#EF4444",color:"#fff",letterSpacing:"0.3px",whiteSpace:"nowrap",flexShrink:0}}>✕ DROP</span>:null;
 
 // Project ke andar — Project Status (project + har bank), sheet me bhi
 function ProjectStatusPanel({c,onUpdate,canEdit=true}){
