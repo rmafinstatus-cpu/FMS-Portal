@@ -1817,9 +1817,10 @@ function StepDashboard({data,fms1Steps:f1s,fms2Steps:f2s}){
             );
             const bd=(data.bankFms2&&data.bankFms2[r.bi])||initSteps(fms2Steps);
             const bp=calcPct(bd,fms2Steps);
+            const _dr=bankDropInfo(data,r.bi);const _d=_dr.dropped;
             return(
-              <tr key={r.bi} style={{background:ri%2===0?"#fff":"#FAFBFE"}}>
-                <td style={{...tdS,textAlign:"left",padding:"7px 8px",fontWeight:700,fontSize:11,color:C.text,borderRight:"1px solid "+C.border}}>{r.bank.bank}<div style={{fontSize:9,color:C.muted,fontWeight:400}}>{r.bank.branch}</div></td>
+              <tr key={r.bi} title={_d?"Bank Drop: "+_dr.why:undefined} style={{background:_d?"#FFF5F5":(ri%2===0?"#fff":"#FAFBFE")}}>
+                <td style={{...tdS,textAlign:"left",padding:"7px 8px",fontWeight:700,fontSize:11,color:_d?"#B91C1C":C.text,borderRight:"1px solid "+C.border,borderLeft:_d?"3px solid #EF4444":undefined}}><div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}><span style={{textDecoration:_d?"line-through":"none"}}>{r.bank.bank}</span><DropTag info={_dr} small/></div><div style={{fontSize:9,color:C.muted,fontWeight:400}}>{r.bank.branch}</div></td>
                 <td style={{...tdS,fontWeight:700,color:"#7C3AED",fontSize:10}}>Rs.{r.bank.amount}</td>
                 {fms1Steps.map(s=>{const cv=getCell(data.fms1,s.id);const cs=CS[cv.type];return(<td key={s.id} style={{...tdS,background:cs.bg,color:cs.tc,fontWeight:cs.fw}}>{cellTxt(cv)}</td>);})}
                 <td style={{...tdS,background:"#FEF3C7",fontWeight:800,color:p1>=75?"#166534":p1>=40?"#92650A":"#B91C1C",fontSize:11}}>{p1}%</td>
@@ -1859,9 +1860,10 @@ function StepDashboard({data,fms1Steps:f1s,fms2Steps:f2s}){
             );
             const bd=(data.bankFms2&&data.bankFms2[r.bi])||initSteps(fms2Steps);
             const pp=calcPct(bd,postSteps);
+            const _dr=bankDropInfo(data,r.bi);const _d=_dr.dropped;
             return(
-              <tr key={r.bi} style={{background:ri%2===0?"#fff":"#FAFBFE"}}>
-                <td style={{...tdS,textAlign:"left",padding:"7px 8px",fontWeight:700,fontSize:11,color:C.text,borderRight:"1px solid "+C.border}}>{r.bank.bank}<div style={{fontSize:9,color:C.muted,fontWeight:400}}>{r.bank.branch}</div></td>
+              <tr key={r.bi} title={_d?"Bank Drop: "+_dr.why:undefined} style={{background:_d?"#FFF5F5":(ri%2===0?"#fff":"#FAFBFE")}}>
+                <td style={{...tdS,textAlign:"left",padding:"7px 8px",fontWeight:700,fontSize:11,color:_d?"#B91C1C":C.text,borderRight:"1px solid "+C.border,borderLeft:_d?"3px solid #EF4444":undefined}}><div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}><span style={{textDecoration:_d?"line-through":"none"}}>{r.bank.bank}</span><DropTag info={_dr} small/></div><div style={{fontSize:9,color:C.muted,fontWeight:400}}>{r.bank.branch}</div></td>
                 <td style={{...tdS,fontWeight:700,color:"#7C3AED",fontSize:10}}>Rs.{r.bank.amount}</td>
                 {postSteps.map(s=>{const cv=getCell(bd,s.id);const cs=CS[cv.type];return(<td key={s.id} style={{...tdS,background:cs.bg,color:cs.tc,fontWeight:cs.fw}}>{cellTxt(cv)}</td>);})}
                 <td style={{...tdS,background:"#EDE9FE",fontWeight:800,color:pp>=75?"#166534":pp>=40?"#5B21B6":"#B91C1C",fontSize:11}}>{pp}%</td>
@@ -1963,9 +1965,10 @@ function StepDashboard({data,fms1Steps:f1s,fms2Steps:f2s}){
             const done=fms2Steps.filter(s=>(bd[s.id]&&bd[s.id].status)==="Completed").length;
             const appCnt=fms2Steps.filter(s=>(bd[s.id]&&bd[s.id].status)!=="N/A").length;
             const ovd=fms2Steps.filter(s=>isOverdue((bd[s.id]&&bd[s.id].planned)||(bd[s.id]&&bd[s.id].status)||"")).length;
+            const _dr=bankDropInfo(data,bi);const _d=_dr.dropped;
             return(
-              <div key={bi} style={{background:"#fff",border:"1px solid "+C.border,borderRadius:10,padding:"12px 16px",minWidth:160}}>
-                <div style={{fontWeight:800,fontSize:12,color:C.primary,marginBottom:4}}>{bank.bank}</div>
+              <div key={bi} title={_d?"Bank Drop: "+_dr.why:undefined} style={{background:_d?"#FEF2F2":"#fff",border:"1px solid "+(_d?"#FCA5A5":C.border),borderRadius:10,padding:"12px 16px",minWidth:160}}>
+                <div style={{fontWeight:800,fontSize:12,color:_d?"#B91C1C":C.primary,marginBottom:4,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}><span style={{textDecoration:_d?"line-through":"none"}}>{bank.bank}</span><DropTag info={_dr} small/></div>
                 <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}><Ring val={bp} size={44} color={bp>=75?"#22C55E":bp>=40?C.accent:C.warning}/><div><div style={{fontSize:12,fontWeight:700,color:C.text}}>{done}/{appCnt} done</div>{ovd>0&&<div style={{fontSize:10,color:C.danger}}>? {ovd} overdue</div>}</div></div>
               </div>
             );
@@ -4348,7 +4351,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
               <div>
                 <div style={{fontSize:12,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:"0.5px",marginBottom:10}}>Banks ({banks.length})</div>
                 <div style={{display:"grid",gridTemplateColumns:isMob?"1fr":"repeat(3,1fr)",gap:10}}>
-                  {banks.map((b,i)=>(<div key={i} style={{background:"#EFF6FF",border:"1px solid #BFDBFE",borderRadius:10,padding:"10px 14px"}}><div style={{fontWeight:800,fontSize:12,color:C.primary}}>{b.bank}</div><div style={{fontSize:11,color:C.muted,marginTop:2}}>{b.branch} | RM: {b.rm}</div><div style={{fontSize:11,fontWeight:700,color:"#7C3AED",marginTop:3}}>Rs. {b.amount} Cr</div></div>))}
+                  {banks.map((b,i)=>{const _dr=bankDropInfo(data,i);const _d=_dr.dropped;return(<div key={i} title={_d?"Bank Drop: "+_dr.why:undefined} style={{background:_d?"#FEF2F2":"#EFF6FF",border:"1px solid "+(_d?"#FCA5A5":"#BFDBFE"),borderRadius:10,padding:"10px 14px"}}><div style={{fontWeight:800,fontSize:12,color:_d?"#B91C1C":C.primary,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}><span style={{textDecoration:_d?"line-through":"none"}}>{b.bank}</span><DropTag info={_dr}/></div><div style={{fontSize:11,color:C.muted,marginTop:2}}>{b.branch} | RM: {b.rm}</div><div style={{fontSize:11,fontWeight:700,color:"#7C3AED",marginTop:3}}>Rs. {b.amount} Cr</div></div>);})}
                 </div>
               </div>
             )}
