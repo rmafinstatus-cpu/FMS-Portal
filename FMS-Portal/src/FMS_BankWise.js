@@ -3827,6 +3827,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
     ...(extraFms||[]).map(fms=>{const gx=groupSteps("extra_"+fms.id,fms1Steps,fms2Steps);return {key:"extra_"+fms.id,label:fms.name+rng(stepsRange([...(fms.steps||[]),...gx.f1,...gx.f2])," — "),color:fms.color||"#8B5CF6",isExtraFms:true,fmsData:fms};}),
     {key:"timeline",label:"Timeline"},
     {key:"stepdash",label:"Step Dashboard"},
+    {key:"pstatus",label:"Project Status",color:"#7C3AED"},
     {key:"info",label:"Project Info"},
   ];
 
@@ -4022,8 +4023,6 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           </div>
         );
       })()}
-
-      {!clientView&&isAdmin&&<ProjectStatusPanel c={data} onUpdate={onUpdateProjectStatus}/>}
 
       <Card>
         {clientView&&tabs.length>1&&(()=>{
@@ -4333,6 +4332,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           </div>
         )}
         {tab==="stepdash"&&<StepDashboard data={data} fms1Steps={fms1Steps} fms2Steps={fms2Steps}/>}
+        {tab==="pstatus"&&!clientView&&<div style={{padding:isMob?"12px":"20px"}}><ProjectStatusPanel c={data} onUpdate={onUpdateProjectStatus} canEdit={canEdit}/></div>}
         {tab==="info"&&(
           <div style={{padding:isMob?"14px":"24px"}}>
             <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"repeat(3,1fr)",gap:isMob?10:14,marginBottom:20}}>
@@ -6923,7 +6923,7 @@ const psStamp=(entry,scope,bi)=>{
 };
 
 // Project ke andar — Project Status (project + har bank), sheet me bhi
-function ProjectStatusPanel({c,onUpdate}){
+function ProjectStatusPanel({c,onUpdate,canEdit=true}){
   const [busy,setBusy]=useState("");
   const [msg,setMsg]=useState(null);
   const cfg=getProjectStatusCfg()||DEFAULT_PROJECT_STATUS_CFG;
@@ -6933,8 +6933,9 @@ function ProjectStatusPanel({c,onUpdate}){
   const st=(cfg.statuses||{})[c.id]||{};
   const banks=(c.form2Data&&c.form2Data.banks)||[];
   const sheetOn=psSheetWriteOn(cfg);
+  const canSet=!!onUpdate&&canEdit;
   const apply=async(scope,bi,key)=>{
-    if(!onUpdate||busy) return;
+    if(!canSet||busy) return;
     const latest=getProjectStatusCfg()||DEFAULT_PROJECT_STATUS_CFG;
     const cur=(latest.statuses||{})[c.id]||{};
     const curArr=psToArr(scope==="fms1"?cur.projectStatus:((cur.banks||{})[bi]));
@@ -6944,6 +6945,8 @@ function ProjectStatusPanel({c,onUpdate}){
     const where=scope==="fms1"?"Project":psBankLabel(c,bi)||("Bank "+(bi+1));
     const txt=turnOff?"\""+labels[key]+"\" hataein":"\""+labels[key]+"\" set karein";
     if(!window.confirm(where+" — "+txt+"?"+(sheetOn?"\n\nSheet ("+(scope==="fms1"?"FMS1":"FMS2")+" → Project Status): "+(sv?"\""+sv+"\"":"khaali"):""))) return;
+    // Password protection — admin ho ya user, status badalne ke liye Admin password (10 min unlock)
+    if(!(await requireAdminPassword("Project Status change karne"))) return;
     const bk=scope+"|"+bi;setBusy(bk);setMsg(null);
     try{
       const entry={...cur};
@@ -6959,8 +6962,8 @@ function ProjectStatusPanel({c,onUpdate}){
   const Pills=({scope,bi,val})=>{const arr=psToArr(val);return(
     <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
       {keys.map(k=>{const on=arr.includes(k);const col=colors[k]||"#64748B";const b=busy===scope+"|"+bi;return(
-        <button key={k} type="button" disabled={!!busy} onClick={()=>apply(scope,bi,k)} title={PS_SHEET_VAL[k]?"Sheet: "+PS_SHEET_VAL[k]:"Sheet: khaali"}
-          style={{padding:"4px 11px",borderRadius:20,fontSize:11,fontWeight:700,cursor:busy?"wait":"pointer",fontFamily:"inherit",border:"1.5px solid "+(on?col:"#E2E8F0"),background:on?col:"#fff",color:on?"#fff":col,opacity:b&&!on?0.5:1,transition:"all .15s"}}>
+        <button key={k} type="button" disabled={!!busy||!canSet} onClick={()=>apply(scope,bi,k)} title={PS_SHEET_VAL[k]?"Sheet: "+PS_SHEET_VAL[k]:"Sheet: khaali"}
+          style={{padding:"4px 11px",borderRadius:20,fontSize:11,fontWeight:700,cursor:busy?"wait":canSet?"pointer":"default",fontFamily:"inherit",border:"1.5px solid "+(on?col:"#E2E8F0"),background:on?col:"#fff",color:on?"#fff":col,opacity:b&&!on?0.5:1,transition:"all .15s"}}>
           {on?"✓ ":""}{labels[k]}
         </button>);})}
     </div>);};
@@ -6968,7 +6971,7 @@ function ProjectStatusPanel({c,onUpdate}){
     <div style={{background:"#fff",border:"1px solid "+C.border,borderRadius:12,padding:"12px 16px",marginBottom:14,boxShadow:"0 1px 6px rgba(21,87,160,0.05)"}}>
       <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:10}}>
         <span style={{fontSize:13,fontWeight:800,color:C.text}}>📌 Project Status</span>
-        <span style={{fontSize:11,color:C.muted}}>{sheetOn?"Click karte hi portal + sheet (FMS1 / FMS2 → Project Status) dono me":"Sirf portal me (sheet likhna OFF)"}</span>
+        <span style={{fontSize:11,color:C.muted}}>{!canSet?"View only":sheetOn?"Click karke badlein (Admin password) — portal + sheet (FMS1 / FMS2 → Project Status) dono me":"Click karke badlein (Admin password) — sirf portal me (sheet likhna OFF)"}</span>
         {busy&&<span style={{fontSize:11,color:C.primary,fontWeight:700}}>Saving…</span>}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"minmax(140px,280px) 1fr",gap:"8px 12px",alignItems:"center"}}>
