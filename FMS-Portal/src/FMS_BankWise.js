@@ -2471,6 +2471,10 @@ function DocUploadPage({cases,currentUser}){
 const DEFAULT_TEAM_CFG={...{"levels": ["Team Leader", "Assistant", "Sr. Article", "Jr. Article", "Doc. Assistant", "Search & Valuation", "Field Staff"], "teams": ["I - Danesh Sir", "II - Danesh Sir", "III - Mustaqueem Sir", "IV - Anubhuti Ma'am", "V - Pulkit Sir"], "members": {"I - Danesh Sir": {"Team Leader": "Danesh Sir", "Assistant": "Aanya Agrawal", "Sr. Article": "Khusal Kotak–Article", "Jr. Article": "Surykant Rathore", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "II - Danesh Sir": {"Team Leader": "Danesh Sir", "Assistant": "Yes Jain", "Sr. Article": "Abhimanyu Agrawal", "Jr. Article": "Surykant Rathore", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "III - Mustaqueem Sir": {"Team Leader": "Mustaqueem Sir", "Assistant": "Yes Sharma", "Sr. Article": "Mridul Tejwani-Article", "Jr. Article": "Rohit Shankar sahu", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "IV - Anubhuti Ma'am": {"Team Leader": "Anubhuti Maam", "Assistant": "Gungun Mishra", "Sr. Article": "Krishna Agrawal", "Jr. Article": "", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Ashish Sir", "Field Staff": "Khemraj"}, "V - Pulkit Sir": {"Team Leader": "Pulkit Sir", "Assistant": "Pulkit Sir", "Sr. Article": "Pulkit Sir", "Jr. Article": "Pulkit Sir", "Doc. Assistant": "Dharni Verma - PC", "Search & Valuation": "Pulkit Sir", "Field Staff": "Pulkit Sir"}}, "tasks": [{"name": "Primary Checklist Issue", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Primary Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Secondary Checklist Issue", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Secondary Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue -1", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC1 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue - 2", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC2 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue- 3", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC3 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Further Checklist Issue- 4", "map": "", "doers": {"I - Danesh Sir": "Surykant Rathore", "II - Danesh Sir": "Surykant Rathore", "III - Mustaqueem Sir": "Rohit Shankar sahu", "IV - Anubhuti Ma'am": "", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "FC4 Checklist Document Collection", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparation of Set (Soft Copy)", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Dharni Verma - PC"}}, {"name": "Preparation of Set (Hard copy)", "map": "", "doers": {"I - Danesh Sir": "Dharni Verma - PC", "II - Danesh Sir": "Dharni Verma - PC", "III - Mustaqueem Sir": "Dharni Verma - PC", "IV - Anubhuti Ma'am": "Dharni Verma - PC", "V - Pulkit Sir": "Dharni Verma - PC"}}, {"name": "One Pager", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Submit Set to the Bank", "map": "", "doers": {"I - Danesh Sir": "Khemraj", "II - Danesh Sir": "Khemraj", "III - Mustaqueem Sir": "Khemraj", "IV - Anubhuti Ma'am": "Khemraj", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Receiving copy (Set)", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Project Report / CMA Preparation", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Review DPR / CMA by Team Head", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Confirmation DPR / CMA by Client", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Sent DPR / CMA to Bank", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparation of Board Note", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "prepration of Loan Application Form", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Initiate The Process of Search Report", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft Copy of Search Report", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Finalise and Obatin Complete Legal Search of Primary and Collateral", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Initiate the process of Valuation Report", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft Valuation Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Complete Valuation of Primary and Collateral Property", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Assign TEV consultant and Obtain Quotation", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Confirmation of Quotation and Sending Primary Documents (TEV)", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Draft TEV Report and Review of Report With Comments on changes", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Final TEV Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Assign Consultant and provide information as per Checklist for DDR and ROC Search", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain DDR Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain ROC Search Report", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Preparing Query Reply Format and Collecting Initial Documents with Reply", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Review Query by team Head and final Preparation", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Submit Query to bank with all documents", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Obtain Sanction Letter and Prepare Summary", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Discussion with Clients and Banks on sanction Terms", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Accept Sanction Letter and Prepare Amendment Letter for Revision of Terms", "map": "", "doers": {"I - Danesh Sir": "Khusal Kotak–Article", "II - Danesh Sir": "Abhimanyu Agrawal", "III - Mustaqueem Sir": "Mridul Tejwani-Article", "IV - Anubhuti Ma'am": "Krishna Agrawal", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Complete Documentation as per Sanction Letter", "map": "", "doers": {"I - Danesh Sir": "Aanya Agrawal", "II - Danesh Sir": "Yes Jain", "III - Mustaqueem Sir": "Yes Sharma", "IV - Anubhuti Ma'am": "Gungun Mishra", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Ensure Completion of Pre Disbursement Condition as mentioned in Sanction Letter", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}, {"name": "Disbursement of Term Loan", "map": "", "doers": {"I - Danesh Sir": "Danesh Sir", "II - Danesh Sir": "Danesh Sir", "III - Mustaqueem Sir": "Mustaqueem Sir", "IV - Anubhuti Ma'am": "Anubhuti Maam", "V - Pulkit Sir": "Pulkit Sir"}}]},
   phones:{},
   emails:{},               // doer ka Email (Gmail) — doer naam → email
+  taskMode:"linked",       // My Tasks: "linked" = linked projects ke sab pending (pehle jaisa) · "doer" = sirf apne (doer) pending kaam
+  userDoer:{},             // portal user id → doer naam ("" = naam se auto match, "__none__" = koi nahi)
+  unassignedToLinked:true, // doer mode: jis kaam ka doer set nahi, wo project se linked users ko dikhe
+  tlSeesTeam:false,        // doer mode: Team Leader ko apni team ke saare pending tasks (doer naam ke saath)
   sheetDoer:true,          // step shuru hone par Sheet ke Doer column me doer naam
   logDoer:true,            // Log sheet me "Doer Assigned" rows (column J = Doer)
   completeDoer:"assigned", // step complete par Sheet Doer: "assigned" (matrix doer) | "user" (mark done karne wala, purana)
@@ -2810,7 +2814,7 @@ function DoerChip({c,stage,stepId,subId,step,d,canSet,onSet,current}){
 const _setDoerOverride=(c,key,name)=>{const o={...((c&&c.doerOverride)||{})};if(name)o[key]=name;else delete o[key];return o;};
 
 // -- ADMIN: TEAM & DOERS PAGE -----------------------------------------------
-function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
+function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg,users}){
   const live=useTeamCfg();
   const [cfg,setCfg]=useState(live);
   const [dirty,setDirty]=useState(false);
@@ -2867,7 +2871,7 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
   const th={fontSize:11,fontWeight:800,color:"#475569",background:"#F1F5F9",padding:"10px 10px",textAlign:"left",position:"sticky",top:0,zIndex:1,whiteSpace:"nowrap",borderBottom:"2px solid #E2E8F0",textTransform:"uppercase",letterSpacing:"0.3px"};
   const td={padding:"5px 8px",borderBottom:"1px solid #F1F5F9",verticalAlign:"middle"};
   const cin={...inp,padding:"6px 8px",fontSize:12};
-  const TABS=[["matrix","Doer Matrix"],["hier","Team Hierarchy"],["phones","Contacts (WhatsApp / Email)"],["wa","WhatsApp (Maytapi)"],["mail","Email (Gmail)"],["log","Message Log"]];
+  const TABS=[["matrix","Doer Matrix"],["hier","Team Hierarchy"],["phones","Contacts (WhatsApp / Email)"],["wa","WhatsApp (Maytapi)"],["mail","Email (Gmail)"],["access","My Tasks Access"],["log","Message Log"]];
   const mailEn=!!(cfg.mail&&cfg.mail.enabled);
   return(
     <div style={{maxWidth:1200,margin:"0 auto"}}>
@@ -3079,6 +3083,65 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg}){
           <span style={{fontSize:11,color:C.muted}}>(test ke liye Save zaroori nahi · Apps Script update hona chahiye)</span>
         </div>
       </div>}
+
+      {tab==="access"&&(()=>{
+        const dm=cfg.taskMode==="doer";
+        const pUsers=(users||[]).filter(u=>u&&u.role==="user").sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));
+        const setUD=(id,v)=>upd(c=>{const m={...(c.userDoer||{})};if(v==="")delete m[id];else m[id]=v;c.userDoer=m;return c;});
+        const opt=(on)=>({padding:"12px 14px",border:"1.5px solid "+(on?C.primary:"#E2E8F0"),background:on?"#EFF6FF":"#fff",borderRadius:10,cursor:"pointer",display:"flex",gap:10,alignItems:"flex-start",flex:"1 1 260px"});
+        const names=teamAllNames(cfg);
+        const linkedN=pUsers.filter(u=>userDoerName(u,cfg)).length;
+        return <div style={card}>
+          <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:10}}>User ke "My Tasks" me kya dikhe</div>
+          <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:12}}>
+            <label style={opt(!dm)}><input type="radio" checked={!dm} onChange={()=>upd(c=>{c.taskMode="linked";return c;})} style={{marginTop:2}}/>
+              <span><span style={{fontSize:13,fontWeight:800,color:C.text}}>Linked projects (pehle jaisa)</span><br/><span style={{fontSize:11,color:C.muted}}>User Management me link kiye projects ke saare pending steps</span></span></label>
+            <label style={opt(dm)}><input type="radio" checked={dm} onChange={()=>upd(c=>{c.taskMode="doer";return c;})} style={{marginTop:2}}/>
+              <span><span style={{fontSize:13,fontWeight:800,color:C.text}}>Sirf doer ke apne pending tasks</span><br/><span style={{fontSize:11,color:C.muted}}>Jis step / sub-step ka abhi ka doer wo user hai — kisi bhi project me</span></span></label>
+          </div>
+          <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,fontWeight:700,color:dm?C.text:C.muted,marginBottom:14,cursor:"pointer"}}>
+            <input type="checkbox" disabled={!dm} checked={cfg.unassignedToLinked!==false} onChange={e=>upd(c=>{c.unassignedToLinked=e.target.checked;return c;})}/>
+            <span>Jis kaam ka doer set nahi hai (team / matrix khaali), wo project se linked users ko dikhe <span style={{fontWeight:500,color:C.muted}}>(recommended — koi kaam chhoot-ta nahi)</span></span>
+          </label>
+          {(()=>{const l0=(cfg.levels&&cfg.levels[0])||"Team Leader";const tls=(cfg.teams||[]).map(tm=>({tm,n:String(((cfg.members||{})[tm]||{})[l0]||"").trim()})).filter(x=>x.n);
+            const loginOf=(n)=>pUsers.find(u=>_nk(userDoerName(u,cfg))===_nk(n));
+            return <div style={{border:"1.5px solid "+(dm&&cfg.tlSeesTeam?"#C4B5FD":"#E2E8F0"),background:dm&&cfg.tlSeesTeam?"#F5F3FF":"#fff",borderRadius:10,padding:"10px 14px",marginBottom:14}}>
+              <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,fontWeight:800,color:dm?C.text:C.muted,cursor:"pointer"}}>
+                <input type="checkbox" disabled={!dm} checked={!!cfg.tlSeesTeam} onChange={e=>upd(c=>{c.tlSeesTeam=e.target.checked;return c;})}/>
+                <span>👥 Team Leader ko apni team ke saare pending tasks dikhein <span style={{fontWeight:500,color:C.muted}}>(apne + team members ke, har task pe doer naam · baaki users ka view same)</span></span>
+              </label>
+              {dm&&cfg.tlSeesTeam&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
+                {tls.map(x=>{const lg=loginOf(x.n);return <span key={x.tm} style={{fontSize:11,padding:"3px 9px",borderRadius:20,background:lg?"#DCFCE7":"#FEF3C7",color:lg?"#166534":"#92400E",fontWeight:700}}>{x.tm}: {x.n} {lg?"✅ "+(lg.username||lg.name):"⚠ login linked nahi"}</span>;})}
+                {!tls.length&&<span style={{fontSize:11,color:C.muted}}>Team Hierarchy me "{l0}" set nahi hai.</span>}
+              </div>}
+            </div>;})()}
+          <div style={{fontSize:12,color:C.muted,lineHeight:1.7,marginBottom:12,background:"#F8FAFC",border:"1px solid #E2E8F0",borderRadius:10,padding:"10px 12px"}}>
+            Har portal user ko uske <strong>Doer naam</strong> se jodein. <strong>Auto</strong> = User Management ka naam aur Team Hierarchy ka naam same ho to apne aap. Naam alag ho (jaise "Mohd. Mustaqueem" ↔ "Mustaqueem Sir") to dropdown se chunein.
+            {dm&&linkedN<pUsers.length&&<strong style={{color:"#B45309"}}> ⚠ {pUsers.length-linkedN} user linked nahi — unhe sirf bina-doer wale kaam dikhenge.</strong>}
+          </div>
+          <div style={{overflowX:"auto",border:"1px solid #E2E8F0",borderRadius:10}}>
+            <table style={{width:"100%",borderCollapse:"collapse",minWidth:560}}>
+              <thead><tr>{["Portal user","Login","Doer naam","Status"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+              <tbody>{pUsers.map(u=>{
+                const raw=String(((cfg.userDoer||{})[u.id])||"");const auto=autoDoerForUser(u,cfg);const eff=userDoerName(u,cfg);
+                const missing=raw&&raw!=="__none__"&&!names.includes(raw);
+                return <tr key={u.id}>
+                  <td style={{...td,fontWeight:700,fontSize:12}}>{u.name||"—"}</td>
+                  <td style={{...td,fontFamily:"monospace",fontSize:11,color:C.muted}}>{u.username||u.email||u.id}</td>
+                  <td style={td}><select style={{...cin,minWidth:230}} value={raw} onChange={e=>setUD(u.id,e.target.value)}>
+                    <option value="">{auto?"Auto — "+auto:"Auto (naam match nahi)"}</option>
+                    {names.map(n=><option key={n} value={n}>{n}</option>)}
+                    {missing&&<option value={raw}>{raw} (team me nahi)</option>}
+                    <option value="__none__">— Koi nahi —</option>
+                  </select></td>
+                  <td style={{...td,whiteSpace:"nowrap",fontWeight:700,fontSize:12,color:eff?"#166534":"#B45309"}}>{eff?"✅ "+eff:"⚠ Linked nahi"}</td>
+                </tr>;})}
+                {!pUsers.length&&<tr><td style={{...td,color:C.muted}} colSpan={4}>Koi "user" role ka login nahi (User Management).</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div style={{fontSize:11,color:C.muted,marginTop:10}}>Admin ka view nahi badalta. Mark Done, sub-step tick, doer assign, WhatsApp / Email, sheet — sab pehle jaisa. Save ke baad har user ke My Tasks me turant lagu.</div>
+        </div>;})()}
 
       {tab==="log"&&<div style={card}>
         <div style={{fontSize:12,color:C.muted,marginBottom:10}}>Aakhri 300 doer messages — WhatsApp aur Email (SENT / SKIPPED / ERROR).</div>
@@ -10513,7 +10576,42 @@ function buildMyTasks(cases,fms1Steps,fms2Steps,onlyCurrent){
   return out;
 }
 
-function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSaveCase,onAddActivityLog,onOpenCase}){
+// -- MY TASKS: DOER MODE ----------------------------------------------
+// Team & Doers → "My Tasks Access" me "Sirf doer ke apne tasks" ON ho to user ko wahi pending
+// kaam dikhte hain jinka abhi ka doer (agla adhoora sub-step / step) wo khud hai.
+const teamAllNames=(cfg)=>[...new Set([...Object.values((cfg&&cfg.members)||{}).flatMap(m=>Object.values(m||{})),...((cfg&&cfg.tasks)||[]).flatMap(t=>Object.values(t.doers||{}))].map(x=>String(x||"").trim()).filter(Boolean))].sort();
+const autoDoerForUser=(u,cfg)=>{const k=_nk(u&&u.name);if(!k)return "";return teamAllNames(cfg).find(n=>_nk(n)===k)||"";};
+// Kis team ka Team Leader (Team Hierarchy ka pehla level) ye doer hai — "TL view" ON ho tabhi
+const tlTeamsOf=(me,cfg)=>{const k=_nk(me);if(!k||!cfg||!cfg.tlSeesTeam)return [];const l0=(cfg.levels&&cfg.levels[0])||"Team Leader";return (cfg.teams||[]).filter(tm=>_nk(((cfg.members||{})[tm]||{})[l0])===k);};
+function userDoerName(u,cfg){
+  if(!u||!cfg) return "";
+  const v=String(((cfg.userDoer||{})[u.id])||"").trim();
+  if(v==="__none__") return "";
+  return v||autoDoerForUser(u,cfg);
+}
+function myTaskList({allCases,linkedCases,linkedIds,fms1Steps,fms2Steps,onlyCurrent,cfg,user}){
+  const ids=linkedIds||[];
+  if(!cfg||cfg.taskMode!=="doer") return {mode:"linked",me:"",tasks:ids.length?buildMyTasks(linkedCases,fms1Steps,fms2Steps,onlyCurrent):[]};
+  const me=userDoerName(user,cfg);const meK=_nk(me);
+  const toLinked=cfg.unassignedToLinked!==false;
+  const tlTeams=tlTeamsOf(me,cfg);
+  const tasks=[];
+  buildMyTasks(allCases,fms1Steps,fms2Steps,onlyCurrent).forEach(t=>{
+    let r={name:""};
+    try{r=currentDoer(t.c,cfg,t.stage==="FMS1"?"f1":"f2",t.step,t.d)||{name:""};}catch(_){r={name:""};}
+    if(r.name&&meK&&_nk(r.name)===meK){tasks.push(t);return;}
+    // Team Leader view: apni team (project ki Doer Team) ke baaki pending kaam
+    if(tlTeams.length){let tm="";try{tm=caseTeam(t.c,cfg);}catch(_){tm="";}if(tm&&tlTeams.includes(tm)){tasks.push({...t,teamTask:true,teamDoer:r.name||""});return;}}
+    if(!r.name&&toLinked&&ids.includes(t.c.id)) tasks.push({...t,unassigned:true});
+  });
+  return {mode:"doer",me,tlTeams,tasks};
+}
+
+function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSaveCase,onAddActivityLog,onOpenCase}){
+  const teamCfg=useTeamCfg();
+  const tcReady=!!_teamShared.data;
+  const doerMode=teamCfg.taskMode==="doer";
+  const cases=doerMode?(allCases||casesIn):casesIn;
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
   const [onlyCurrent,setOnlyCurrent]=useState(true);
@@ -10531,7 +10629,11 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
   const showToast=(msg,ok=true)=>{setToast({msg,ok});setTimeout(()=>setToast(null),3500);};
   const uname=currentUser?.name||currentUser?.username||"User";
 
-  const tasks=useMemo(()=>buildMyTasks(cases,fms1Steps,fms2Steps,onlyCurrent),[cases,fms1Steps,fms2Steps,onlyCurrent]);
+  const _mt=useMemo(()=>myTaskList({allCases:allCases||casesIn,linkedCases:casesIn,linkedIds:linkedIds||[],fms1Steps,fms2Steps,onlyCurrent,cfg:teamCfg,user:currentUser}),[allCases,casesIn,(linkedIds||[]).join("|"),fms1Steps,fms2Steps,onlyCurrent,teamCfg,currentUser]);
+  const isTL=!!(_mt.tlTeams&&_mt.tlTeams.length);
+  const [scopeF,setScopeF]=useState(""); // TL view: "" sab · "mine" mere · "team" team ke
+  const tasksAll=_mt.tasks;
+  const tasks=isTL&&scopeF?tasksAll.filter(t=>scopeF==="team"?!!t.teamTask:!t.teamTask):tasksAll;
   const filtered=tasks.filter(t=>{
     if(stageF&&t.group!==stageF) return false;
     if(q){const s=q.toLowerCase();const hay=[t.c.clientName,t.c.id,t.c.clientJobCode,t.c.projectName,t.step.name,t.bankLabel].join(" ").toLowerCase();if(!hay.includes(s)) return false;}
@@ -10741,7 +10843,19 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
 
   const chip=(on)=>({padding:"7px 14px",borderRadius:9,border:"1.5px solid "+(on?C.primary:"#DDE3EE"),background:on?"#EFF6FF":"#fff",color:on?C.primary:C.muted,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"});
 
-  if(!linkedCount){
+  if(doerMode&&!tcReady){
+    return <div style={{background:"#fff",borderRadius:14,padding:"40px 24px",textAlign:"center",color:C.muted,fontSize:13,boxShadow:"0 2px 12px rgba(21,87,160,0.08)"}}>Loading your tasks…</div>;
+  }
+  if(doerMode&&!_mt.me&&!tasks.length){
+    return(
+      <div style={{background:"#fff",borderRadius:14,padding:"40px 24px",textAlign:"center",boxShadow:"0 2px 12px rgba(21,87,160,0.08)"}}>
+        <Ic n="user" s={30} c={C.muted}/>
+        <div style={{fontSize:15,fontWeight:800,color:C.text,marginTop:12,marginBottom:6}}>Your login is not linked to a doer</div>
+        <div style={{fontSize:13,color:C.muted}}>My Tasks shows only the tasks assigned to you. Ask the Admin to link your login in Team &amp; Doers → My Tasks Access.</div>
+      </div>
+    );
+  }
+  if(!doerMode&&!linkedCount){
     return(
       <div style={{background:"#fff",borderRadius:14,padding:"40px 24px",textAlign:"center",boxShadow:"0 2px 12px rgba(21,87,160,0.08)"}}>
         <Ic n="folder" s={30} c={C.muted}/>
@@ -10753,6 +10867,11 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
 
   return(
     <div>
+      {isTL&&<div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:10,padding:"8px 10px",background:"#F5F3FF",border:"1px solid #DDD6FE",borderRadius:11}}>
+        <span style={{fontSize:11,fontWeight:800,color:"#5B21B6",marginRight:4}}>👥 Team Leader</span>
+        {[["","All",tasksAll.length],["mine","My tasks",tasksAll.filter(t=>!t.teamTask).length],["team","Team tasks",tasksAll.filter(t=>t.teamTask).length]].map(([k,l,n])=>
+          <button key={k||"all"} onClick={()=>setScopeF(k)} style={{padding:"5px 12px",borderRadius:8,border:"1.5px solid "+(scopeF===k?"#7C3AED":"#DDD6FE"),background:scopeF===k?"#7C3AED":"#fff",color:scopeF===k?"#fff":"#5B21B6",fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>{l} ({n})</button>)}
+      </div>}
       {/* Summary + filters */}
       <div style={{display:"flex",flexWrap:"wrap",gap:10,alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
@@ -10770,14 +10889,14 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
         </div>
       </div>
       <div style={{fontSize:11,color:C.muted,marginBottom:12}}>
-        {onlyCurrent?"Showing the current (next pending) step of each project / bank.":"Showing every pending step."}{!canEdit&&" · View-only access — you cannot mark tasks done."}
+        {doerMode?<><strong style={{color:C.primary}}>{isTL?"Team Leader view — "+_mt.me+" · "+_mt.tlTeams.join(", "):"Tasks assigned to "+(_mt.me||"you")}</strong>{" · "}</>:null}{onlyCurrent?"Showing the current (next pending) step of each project / bank.":"Showing every pending step."}{!canEdit&&" · View-only access — you cannot mark tasks done."}
       </div>
 
       {groups.length===0?(
         <div style={{background:"#fff",borderRadius:14,padding:"40px 24px",textAlign:"center",boxShadow:"0 2px 12px rgba(21,87,160,0.08)"}}>
           <div style={{width:48,height:48,borderRadius:"50%",background:"#DCFCE7",display:"inline-flex",alignItems:"center",justifyContent:"center"}}><Ic n="check" s={24} c="#16A34A"/></div>
           <div style={{fontSize:15,fontWeight:800,color:C.text,marginTop:12}}>{q||stageF?"No matching tasks":"All caught up!"}</div>
-          <div style={{fontSize:13,color:C.muted,marginTop:4}}>{q||stageF?"Try a different filter.":"No pending steps in your linked projects."}</div>
+          <div style={{fontSize:13,color:C.muted,marginTop:4}}>{q||stageF?"Try a different filter.":(doerMode?"No pending tasks assigned to you.":"No pending steps in your linked projects.")}</div>
         </div>
       ):groups.map(g=>{const pOpen=!!openProj[g.c.id]||!!q.trim();return(
         <div key={g.c.id} style={{background:"#fff",borderRadius:14,boxShadow:"0 2px 12px rgba(21,87,160,0.07)",marginBottom:14,overflow:"hidden",border:"1px solid #E3EAF4"}}>
@@ -10813,6 +10932,7 @@ function MyTasks({cases,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSa
                       {t.d.planned&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="clock" s={11} c={C.muted}/>Planned {t.d.planned}</span>}
                       {t.d.assignedTo&&<span style={{fontSize:11,color:C.muted,display:"inline-flex",alignItems:"center",gap:3}}><Ic n="user" s={11} c={C.muted}/>{t.d.assignedTo}</span>}
                       <DoerChip c={t.c} stage={t.stage==="FMS1"?"f1":"f2"} step={t.step} d={t.d} current canSet={false}/>
+                      {t.teamTask&&<span title="Aapki team ka kaam (Team Leader view)" style={{fontSize:10,fontWeight:800,color:"#5B21B6",background:"#EDE9FE",border:"1px solid #DDD6FE",borderRadius:20,padding:"2px 8px",whiteSpace:"nowrap"}}>👥 Team{t.teamDoer?"":" · doer set nahi"}</span>}
                       {subs.length>0&&<button onClick={()=>setOpenSubs(p=>({...p,[t.key]:!p[t.key]}))}
                         style={{fontSize:11,fontWeight:700,color:subDone===subs.length?"#16A34A":C.primary,background:subDone===subs.length?"#DCFCE7":"#EFF6FF",border:"1px solid "+(subDone===subs.length?"#86EFAC":"#BFDBFE"),borderRadius:10,padding:"2px 9px",cursor:"pointer",fontFamily:"inherit"}}>
                         Sub-steps {subDone}/{subs.length} {openSubs[t.key]?"▲":"▼"}
@@ -10965,6 +11085,7 @@ export default function App(){
   const cases=(currentUser?.role==="user"&&_linkedIds.length)?(allCases||[]).filter(c=>_linkedIds.includes(c.id)):allCases;
   // Client ke multiple linked projects me se abhi kaun sa khula hai
   const [clientActiveId,setClientActiveId]=useState("");
+  const _teamCfgRoot=useTeamCfg(); // My Tasks (doer mode) count ke liye
   // Change Password (Client / User / Admin — apna password khud badlein)
   const [showPwdModal,setShowPwdModal]=useState(false);
   const savePassword=async(np)=>{
@@ -11373,7 +11494,7 @@ const updateProjectStatusCfg = (newCfg) => {
   if(currentUser.role==="user"){
     const myUnread=(firestoreMessages||[]).filter(m=>m.toId===currentUser.id&&!m.read).length;
     const showDetail=page==="detail"&&selCase;
-    const myTaskCount=_linkedIds.length?buildMyTasks(cases,fms1Steps,fms2Steps,true).length:0;
+    const myTaskCount=(_teamCfgRoot.taskMode==="doer"&&!_teamShared.data)?0:myTaskList({allCases:allCases||[],linkedCases:cases,linkedIds:_linkedIds,fms1Steps,fms2Steps,onlyCurrent:true,cfg:_teamCfgRoot,user:_liveUser}).tasks.length;
     const bell=(
       <button onClick={()=>nav("inbox")} title="Messages" style={{position:"relative",display:"inline-flex",alignItems:"center",justifyContent:"center",width:isMob?36:40,height:isMob?34:36,background:myUnread?"rgba(245,158,11,0.25)":"rgba(255,255,255,0.1)",border:"1px solid "+(myUnread?"rgba(245,158,11,0.6)":"rgba(255,255,255,0.22)"),borderRadius:9,cursor:"pointer"}}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -11402,7 +11523,7 @@ const updateProjectStatusCfg = (newCfg) => {
               );})}
             </div>
             {page==="mytasks"?(
-              <MyTasks cases={_linkedIds.length?cases:[]} linkedCount={_linkedIds.length} fms1Steps={fms1Steps} fms2Steps={fms2Steps} currentUser={currentUser} canEdit={canEdit} onSaveCase={saveCaseTasks} onAddActivityLog={firestoreAddActivityLog} onOpenCase={(id)=>nav("detail",id)}/>
+              <MyTasks cases={_linkedIds.length?cases:[]} allCases={allCases||[]} linkedIds={_linkedIds} linkedCount={_linkedIds.length} fms1Steps={fms1Steps} fms2Steps={fms2Steps} currentUser={currentUser} canEdit={canEdit} onSaveCase={saveCaseTasks} onAddActivityLog={firestoreAddActivityLog} onOpenCase={(id)=>nav("detail",id)}/>
             ):(
               <CasesList cases={cases} onNavigate={nav} canEdit={canEdit} isAdmin={false} fms1Steps={fms1Steps} fms2Steps={fms2Steps} projectStatusCfg={projectStatusCfg} onDeleteCase={firestoreDeleteCase}/>
             )}
@@ -11441,7 +11562,7 @@ const updateProjectStatusCfg = (newCfg) => {
     {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onToggleBankBar={G(toggleBankBar,"Bank list setting change karne")} onBack={()=>nav("dashboard")}/>}
     {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
     {page==="docupload"&&isAdmin&&<DocUploadPage cases={cases} currentUser={currentUser}/>}
-    {page==="teamdoers"&&isAdmin&&<TeamDoersPage fms1Steps={fms1Steps} fms2Steps={fms2Steps} onSaveCfg={G(saveTeamCfg,"Team & Doer settings save karne",true)}/>}
+    {page==="teamdoers"&&isAdmin&&<TeamDoersPage users={firestoreUsers} fms1Steps={fms1Steps} fms2Steps={fms2Steps} onSaveCfg={G(saveTeamCfg,"Team & Doer settings save karne",true)}/>}
     {pwdModalEl}
   </MobileShell>
 ) : (
@@ -11790,7 +11911,7 @@ const unread=myMsgs.filter(m=>!m.read).length;
 />}
         {page==="dashbuilder"&&isAdmin&&<DashboardBuilder dashboards={dashboards} onUpdate={G(updateDashboards,"Dashboard Builder change karne")} fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} reportsCfg={reportsCfg} onUpdateReports={G(updateReportsCfg,"Dashboard Builder change karne")} onBack={()=>nav("dashboard")} onNav={nav} cases={cases} projectStatusCfg={projectStatusCfg} onUpdateProjectStatus={G(updateProjectStatusCfg,"Dashboard Builder change karne")}/>}
         {page==="docupload"&&isAdmin&&<DocUploadPage cases={cases} currentUser={currentUser}/>}
-        {page==="teamdoers"&&isAdmin&&<TeamDoersPage fms1Steps={fms1Steps} fms2Steps={fms2Steps} onSaveCfg={G(saveTeamCfg,"Team & Doer settings save karne",true)}/>}
+        {page==="teamdoers"&&isAdmin&&<TeamDoersPage users={firestoreUsers} fms1Steps={fms1Steps} fms2Steps={fms2Steps} onSaveCfg={G(saveTeamCfg,"Team & Doer settings save karne",true)}/>}
         {page==="dashbuilder"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16}}>Admin Only</div></div>)}
         {page==="settings"&&isAdmin&&<SettingsPanel fms1Steps={fms1Steps} fms2Steps={fms2Steps} extraFms={extraFms} onUpdateFms1={G(updateFms1Steps,"Step Settings change karne")} onUpdateFms2={G(updateFms2Steps,"Step Settings change karne")} onUpdateExtraFms={G(updateExtraFms,"Step Settings change karne")} onRenameFms={G(renameFms,"FMS name change karne")} onToggleRange={G(toggleRange,"Step range setting change karne")} onToggleBankBar={G(toggleBankBar,"Bank list setting change karne")} onBack={()=>nav("dashboard")}/>}
         {page==="settings"&&!isAdmin&&(<div style={{textAlign:"center",padding:"60px 20px"}}><Ic n="shield" s={32} c={C.muted}/><div style={{fontSize:16,fontWeight:800,color:C.text,marginTop:16,marginBottom:8}}>Admin Only</div><div style={{fontSize:13,color:C.muted}}>Settings is restricted to administrators.</div></div>)}
