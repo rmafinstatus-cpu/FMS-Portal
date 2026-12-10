@@ -772,7 +772,11 @@ async function runDashStatusSync(cases,cfg){
   Object.entries(_latestSt).forEach(([cid,lv])=>{
     const pv=prevStatuses[cid];
     if(lv&&lv.autoRun&&JSON.stringify(lv.autoRun)!==JSON.stringify(pv&&pv.autoRun)) prevStatuses[cid]=lv;
+    // Portal se abhi-abhi (sheet me likhte hue) set kiya status — latest entry lo
+    else if(lv&&lv.manualAt&&JSON.stringify(lv.manualAt)!==JSON.stringify(pv&&pv.manualAt)) prevStatuses[cid]=lv;
   });
+  const _holdNow=Date.now();
+  const _held=(ts)=>!!ts&&(_holdNow-Number(ts))<PS_MANUAL_HOLD_MS;
   const newStatuses={...prevStatuses};
   let changedCases=0;
   const keptRows=new Set(); // jin projects ka status sheet me na milne ki wajah se bachaya gaya
@@ -795,6 +799,8 @@ async function runDashStatusSync(cases,cfg){
         if(JSON.stringify(v)!==JSON.stringify(banks[bi])&&caseById[cid]) keptRows.add(cid);
         v=banks[bi];
       }
+      // MANUAL HOLD: portal se sheet me likha (30 min tak) — dash sheet ka purana/cached data na palte
+      if(_held(((prev.manualAt||{}).banks||{})[bi])) v=banks[bi]===undefined?"":banks[bi];
       if(arBanks[bi]){
         // Bank Submit se auto-Running: sheet me (kisi bhi dash me) aate hi sheet master → marker hata do
         if(set&&set.size) delete arBanks[bi];
@@ -811,6 +817,7 @@ async function runDashStatusSync(cases,cfg){
       if(JSON.stringify(pStatus)!==JSON.stringify(prev.projectStatus)&&caseById[cid]) keptRows.add(cid);
       pStatus=prev.projectStatus;
     }
+    if(_held((prev.manualAt||{}).p)) pStatus=prev.projectStatus===undefined?"":prev.projectStatus; // MANUAL HOLD
     if(arProject){
       if(projSets[cid]&&projSets[cid].size) arProject="";
       else if(!toArr(pStatus).includes("running")) arProject=""; // manual change → sync nahi chhedega
@@ -4016,6 +4023,8 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
         );
       })()}
 
+      {!clientView&&isAdmin&&<ProjectStatusPanel c={data} onUpdate={onUpdateProjectStatus}/>}
+
       <Card>
         {clientView&&tabs.length>1&&(()=>{
           // Client: chhote tabs — har tab ka apna rangeen border, active tab usi rang se bhara
@@ -6882,6 +6891,100 @@ function CustomDashView({dash,cases,onNavigate,fms1Steps,fms2Steps,extraFms,isAd
   );
 }
 
+// -- PROJECT STATUS → SHEET (FMS1 "Project Status" col K / FMS2 "Project Status" col CG) --
+// Portal ka status sheet ke dropdown value me: Completed=DONE, Drop=DROP, Post Sanction, Withdraw.
+// Running = khaali (sheet me running ke liye koi value nahi). Kai status ho to aakhri chuna hua.
+const PS_SHEET_VAL={completed:"DONE",drop:"DROP",postSanction:"Post Sanction",withdraw:"Withdraw",running:""};
+const PS_MANUAL_HOLD_MS=30*60*1000; // portal se set hone ke 30 min tak Dash Sync purani (cached) sheet se na palte
+const psToArr=(v)=>Array.isArray(v)?v:(v?[v]:[]);
+const psSheetVal=(v)=>{const a=psToArr(v);for(let i=a.length-1;i>=0;i--){if(Object.prototype.hasOwnProperty.call(PS_SHEET_VAL,a[i]))return PS_SHEET_VAL[a[i]];}return "";};
+const psBankLabel=(c,bi)=>{const b=(((c&&c.form2Data&&c.form2Data.banks)||[])[bi])||{};return (b.bank||"")+(b.branch?(" – "+b.branch):"");};
+const psSheetWriteOn=(cfg)=>!(cfg&&cfg.sheetWrite===false);
+let _psSheetQueue=Promise.resolve();
+// Ek-ek karke webhook ko (lock busy ho to sendToRawDataSheet khud retry karta hai)
+function psSendToSheet(c,scope,bi,value){
+  const job=async()=>{
+    if(!getSheetWebhookUrl()) return {ok:false,error:"Sheet Webhook URL set nahi hai"};
+    const code=String((c&&c.clientJobCode)||"").trim();
+    if(!code) return {ok:false,error:"Client Job Code nahi hai"};
+    const r=await sendToRawDataSheet("PROJECT_STATUS_UPDATE",{clientJobCode:code,scope,bankLabel:scope==="fms2"?psBankLabel(c,bi):"",value:value||""});
+    if(!r) return {ok:false,error:"Webhook se response nahi mila"};
+    if(r.success===false) return {ok:false,error:r.error||"Sheet update failed"};
+    return {ok:true,cell:r.cell||""};
+  };
+  const p=_psSheetQueue.then(job,job);
+  _psSheetQueue=p.catch(()=>{});
+  return p.catch(e=>({ok:false,error:(e&&e.message)||"failed"}));
+}
+const psStamp=(entry,scope,bi)=>{
+  const ma={...((entry&&entry.manualAt)||{})};const now=Date.now();
+  if(scope==="fms1") ma.p=now; else ma.banks={...(ma.banks||{}),[bi]:now};
+  return ma;
+};
+
+// Project ke andar — Project Status (project + har bank), sheet me bhi
+function ProjectStatusPanel({c,onUpdate}){
+  const [busy,setBusy]=useState("");
+  const [msg,setMsg]=useState(null);
+  const cfg=getProjectStatusCfg()||DEFAULT_PROJECT_STATUS_CFG;
+  const labels={...DEFAULT_PROJECT_STATUS_CFG.labels,...(cfg.labels||{})};
+  const colors={...DEFAULT_PROJECT_STATUS_CFG.colors,...(cfg.colors||{})};
+  const keys=["running","completed","drop","postSanction","withdraw"];
+  const st=(cfg.statuses||{})[c.id]||{};
+  const banks=(c.form2Data&&c.form2Data.banks)||[];
+  const sheetOn=psSheetWriteOn(cfg);
+  const apply=async(scope,bi,key)=>{
+    if(!onUpdate||busy) return;
+    const latest=getProjectStatusCfg()||DEFAULT_PROJECT_STATUS_CFG;
+    const cur=(latest.statuses||{})[c.id]||{};
+    const curArr=psToArr(scope==="fms1"?cur.projectStatus:((cur.banks||{})[bi]));
+    const turnOff=curArr.length===1&&curArr[0]===key;
+    const nextVal=turnOff?"":key;
+    const sv=psSheetVal(nextVal);
+    const where=scope==="fms1"?"Project":psBankLabel(c,bi)||("Bank "+(bi+1));
+    const txt=turnOff?"\""+labels[key]+"\" hataein":"\""+labels[key]+"\" set karein";
+    if(!window.confirm(where+" — "+txt+"?"+(sheetOn?"\n\nSheet ("+(scope==="fms1"?"FMS1":"FMS2")+" → Project Status): "+(sv?"\""+sv+"\"":"khaali"):""))) return;
+    const bk=scope+"|"+bi;setBusy(bk);setMsg(null);
+    try{
+      const entry={...cur};
+      if(scope==="fms1") entry.projectStatus=nextVal;
+      else entry.banks={...(cur.banks||{}),[bi]:nextVal};
+      if(sheetOn) entry.manualAt=psStamp(cur,scope,bi);
+      onUpdate({...latest,statuses:{...(latest.statuses||{}),[c.id]:entry}});
+      if(!sheetOn){setMsg({ok:true,t:"✓ Portal me save · Sheet likhna OFF hai (Dashboard Builder → Project Status)"});return;}
+      const r=await psSendToSheet(c,scope,bi,sv);
+      setMsg(r.ok?{ok:true,t:"✓ Saved · Sheet "+(scope==="fms1"?"FMS1":"FMS2")+" Project Status = "+(sv?"\""+sv+"\"":"khaali")+(r.cell?" ("+r.cell+")":"")}:{ok:false,t:"⚠ Portal me save hua, sheet nahi: "+r.error});
+    }finally{setBusy("");}
+  };
+  const Pills=({scope,bi,val})=>{const arr=psToArr(val);return(
+    <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+      {keys.map(k=>{const on=arr.includes(k);const col=colors[k]||"#64748B";const b=busy===scope+"|"+bi;return(
+        <button key={k} type="button" disabled={!!busy} onClick={()=>apply(scope,bi,k)} title={PS_SHEET_VAL[k]?"Sheet: "+PS_SHEET_VAL[k]:"Sheet: khaali"}
+          style={{padding:"4px 11px",borderRadius:20,fontSize:11,fontWeight:700,cursor:busy?"wait":"pointer",fontFamily:"inherit",border:"1.5px solid "+(on?col:"#E2E8F0"),background:on?col:"#fff",color:on?"#fff":col,opacity:b&&!on?0.5:1,transition:"all .15s"}}>
+          {on?"✓ ":""}{labels[k]}
+        </button>);})}
+    </div>);};
+  return(
+    <div style={{background:"#fff",border:"1px solid "+C.border,borderRadius:12,padding:"12px 16px",marginBottom:14,boxShadow:"0 1px 6px rgba(21,87,160,0.05)"}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:10}}>
+        <span style={{fontSize:13,fontWeight:800,color:C.text}}>📌 Project Status</span>
+        <span style={{fontSize:11,color:C.muted}}>{sheetOn?"Click karte hi portal + sheet (FMS1 / FMS2 → Project Status) dono me":"Sirf portal me (sheet likhna OFF)"}</span>
+        {busy&&<span style={{fontSize:11,color:C.primary,fontWeight:700}}>Saving…</span>}
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"minmax(140px,280px) 1fr",gap:"8px 12px",alignItems:"center"}}>
+        <div style={{fontSize:12,fontWeight:800,color:C.text}}>Project <span style={{fontSize:10,fontWeight:600,color:C.muted}}>(FMS1)</span></div>
+        <Pills scope="fms1" bi={-1} val={st.projectStatus}/>
+        {banks.map((b,bi)=>(<div key={bi} style={{display:"contents"}}>
+          <div style={{fontSize:12,fontWeight:700,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={psBankLabel(c,bi)}>🏦 {b.bank||("Bank "+(bi+1))}{b.branch?<span style={{fontWeight:500,color:C.muted}}> – {b.branch}</span>:null}</div>
+          <Pills scope="fms2" bi={bi} val={(st.banks||{})[bi]}/>
+        </div>))}
+      </div>
+      {!banks.length&&<div style={{fontSize:11,color:C.muted,marginTop:6}}>Bank status Form 2 (Submit to Bank) ke baad.</div>}
+      {msg&&<div style={{marginTop:10,fontSize:12,fontWeight:700,color:msg.ok?"#166534":"#B91C1C"}}>{msg.t}</div>}
+    </div>
+  );
+}
+
 // -- PROJECT STATUS SETTINGS COMPONENT -----------------------
 function ProjectStatusSettings({cases,cfg,onUpdate}){
   const buildLocalCfg=(c)=>({
@@ -6892,6 +6995,8 @@ function ProjectStatusSettings({cases,cfg,onUpdate}){
     dashSync:getDashSyncCfg(c),
   });
   const [localCfg,setLocalCfgRaw]=useState(()=>buildLocalCfg(cfg));
+  const touchedRef=useRef(new Set()); // Save par sirf yahi (haath se badle) status sheet me jaate hain
+  const [sheetMsg,setSheetMsg]=useState(null);
   // Unsaved manual edits track karo — taaki background auto-sync ka naya data
   // aane par sirf tab refresh ho jab user ne kuch edit karke save na kiya ho.
   const dirtyRef=useRef(false);
@@ -6953,7 +7058,8 @@ function ProjectStatusSettings({cases,cfg,onUpdate}){
     if(!v) return [];
     return Array.isArray(v)?v:[v];
   };
-  const setProjSt=(caseId,status)=>setLocalCfg(prev=>{
+  const setProjSt=(caseId,status)=>{touchedRef.current.add(caseId+"|p");setProjStRaw(caseId,status);};
+  const setProjStRaw=(caseId,status)=>setLocalCfg(prev=>{
     const cur=prev.statuses?.[caseId]?.projectStatus;
     const arr=Array.isArray(cur)?[...cur]:cur?[cur]:[];
     const next=arr.includes(status)?arr.filter(x=>x!==status):[...arr,status];
@@ -6964,14 +7070,40 @@ function ProjectStatusSettings({cases,cfg,onUpdate}){
     if(!v) return [];
     return Array.isArray(v)?v:[v];
   };
-  const setBankSt=(caseId,bi,status)=>setLocalCfg(prev=>{
+  const setBankSt=(caseId,bi,status)=>{touchedRef.current.add(caseId+"|"+bi);setBankStRaw(caseId,bi,status);};
+  const setBankStRaw=(caseId,bi,status)=>setLocalCfg(prev=>{
     const cur=prev.statuses?.[caseId]?.banks?.[bi];
     const arr=Array.isArray(cur)?[...cur]:cur?[cur]:[];
     const next=arr.includes(status)?arr.filter(x=>x!==status):[...arr,status];
     const nextVal=next.length===1?next[0]:next.length===0?"":next;
     return({...prev,statuses:{...prev.statuses,[caseId]:{...(prev.statuses[caseId]||{}),banks:{...((prev.statuses[caseId]||{}).banks||{}),[bi]:nextVal}}}});
   });
-  const save=()=>{onUpdate(localCfg);dirtyRef.current=false;setSavedOk(true);setTimeout(()=>setSavedOk(false),2200);};
+  const save=()=>{
+    // Sheet sync: sirf haath se badle status, jinki sheet value badli (purana live cfg vs naya)
+    const jobs=[];
+    const outCfg=JSON.parse(JSON.stringify(localCfg));
+    if(psSheetWriteOn(localCfg)){
+      touchedRef.current.forEach(k=>{
+        const [cid,part]=[k.slice(0,k.lastIndexOf("|")),k.slice(k.lastIndexOf("|")+1)];
+        const c=(cases||[]).find(x=>x.id===cid);if(!c) return;
+        const oldE=((cfg&&cfg.statuses)||{})[cid]||{};const newE=(outCfg.statuses||{})[cid]||{};
+        const scope=part==="p"?"fms1":"fms2";const bi=part==="p"?-1:Number(part);
+        const ov=psSheetVal(scope==="fms1"?oldE.projectStatus:(oldE.banks||{})[bi]);
+        const nv=psSheetVal(scope==="fms1"?newE.projectStatus:(newE.banks||{})[bi]);
+        if(ov===nv) return;
+        outCfg.statuses[cid]={...newE,manualAt:psStamp(newE,scope,bi)};
+        jobs.push({c,scope,bi,nv});
+      });
+    }
+    touchedRef.current=new Set();
+    onUpdate(outCfg);setLocalCfgRaw(outCfg);dirtyRef.current=false;setSavedOk(true);setTimeout(()=>setSavedOk(false),2200);
+    if(!jobs.length){setSheetMsg(null);return;}
+    setSheetMsg({ok:true,t:"Sheet me likh rahe hain… 0 / "+jobs.length});
+    (async()=>{let ok=0;const errs=[];
+      for(const j of jobs){const r=await psSendToSheet(j.c,j.scope,j.bi,j.nv);if(r.ok)ok++;else errs.push((j.c.clientJobCode||j.c.clientName)+(j.scope==="fms2"?" · "+psBankLabel(j.c,j.bi):"")+": "+r.error);setSheetMsg({ok:!errs.length,t:"Sheet me likh rahe hain… "+(ok+errs.length)+" / "+jobs.length});}
+      setSheetMsg(errs.length?{ok:false,t:"Sheet: "+ok+" updated · ⚠ "+errs.length+" failed — "+errs.slice(0,3).join(" | ")}:{ok:true,t:"✓ Sheet: "+ok+" Project Status updated (FMS1 / FMS2)"});
+    })();
+  };
 
   const filtered=cases.filter(c=>{
     if(search&&!(c.clientName?.toLowerCase().includes(search.toLowerCase())||c.id?.toLowerCase().includes(search.toLowerCase()))) return false;
@@ -7003,6 +7135,11 @@ function ProjectStatusSettings({cases,cfg,onUpdate}){
         <div>
           <div style={{fontSize:15,fontWeight:800,color:C.text}}>Project Status Settings</div>
           <div style={{fontSize:12,color:C.muted,marginTop:2}}>Set the status of each project and its banks — auto-saved to Firebase</div>
+          <label style={{display:"inline-flex",alignItems:"center",gap:6,marginTop:8,fontSize:12,fontWeight:700,color:C.text,cursor:"pointer"}}>
+            <input type="checkbox" checked={psSheetWriteOn(localCfg)} onChange={e=>setLocalCfg(prev=>({...prev,sheetWrite:e.target.checked}))}/>
+            Save par Sheet me bhi likhein <span style={{fontWeight:500,color:C.muted}}>(FMS1 → Project Status = project · FMS2 → Project Status = bank · Completed=DONE, Drop=DROP, Post Sanction, Withdraw, Running=khaali)</span>
+          </label>
+          {sheetMsg&&<div style={{marginTop:6,fontSize:12,fontWeight:700,color:sheetMsg.ok?"#166534":"#B91C1C"}}>{sheetMsg.t}</div>}
         </div>
         <button onClick={save} style={{...btn(savedOk?"success":"primary"),padding:"9px 22px",flexShrink:0}}>
           {savedOk?<><Ic n="check" s={14} c="#fff"/> Saved!</>:<><Ic n="save" s={14} c="#fff"/> Save to Firebase</>}
