@@ -974,6 +974,8 @@ function DaysBadge({planned,status}){
 }
 
 // Completed step (portal se locked ho ya Sheet import se "Completed") ke sub-steps band — koi tick / untick nahi
+// Final status — Completed ya N/A: dono par step lock + Actual date + sheet auto-fill
+const isFinalSt=(st)=>st==="Completed"||st==="N/A";
 const stepSubsClosed=(d)=>!!d&&(d.locked===true||d.status==="Completed");
 // FORM 1 — Project Proposal Intake (professional + interactive; data / submit logic same)
 function Form1({onSubmit,onCancel}){
@@ -1435,7 +1437,7 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                   <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",background:"#F1F5F9",border:"1px solid #CBD5E1",borderRadius:9,marginBottom:14}}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                     <div style={{flex:1}}>
-                      <div style={{fontSize:12,fontWeight:700,color:"#374151"}}>Step Locked — Completed by <span style={{color:"#166534"}}>{d.doneBy||"user"}</span>{d.lockedAt?<span style={{color:C.muted,fontWeight:500}}> on {d.lockedAt}</span>:""}</div>
+                      <div style={{fontSize:12,fontWeight:700,color:"#374151"}}>Step Locked — {d.status==="N/A"?"Marked N/A by":"Completed by"} <span style={{color:"#166534"}}>{d.doneBy||"user"}</span>{d.lockedAt?<span style={{color:C.muted,fontWeight:500}}> on {d.lockedAt}</span>:""}</div>
                       <div style={{fontSize:11,color:C.muted,marginTop:1}}>This step is read-only. {isAdmin?"Click Unlock above to edit.":"Contact Admin to unlock for editing."}</div>
                     </div>
                     {onSyncToSheet&&<button onClick={()=>onSyncToSheet(step.id)} style={{...btn("outline"),padding:"5px 10px",fontSize:11,flexShrink:0}}>🔄 Sync to Sheet</button>}
@@ -1443,7 +1445,7 @@ function StepTracker({stepDef,stepData,color,onChange,canEdit=true,currentUser,i
                 )}
                 {!isLocked&&!canEdit&&<div style={{display:"flex",alignItems:"center",gap:6,padding:"8px 12px",background:"#F8FAFC",border:"1px solid #CBD5E1",borderRadius:8,marginBottom:12,fontSize:12,color:"#64748B"}}><Ic n="lock" s={13} c="#94A3B8"/> View Only — Contact Admin to edit this step</div>}
                <div style={{display:"grid",gridTemplateColumns:isMob?"1fr 1fr":"1fr 1fr 1fr",gap:12,marginBottom:12,opacity:isLocked?0.65:1}}>
-                  <div><label style={lbl}>Status</label><select style={{...sel,opacity:stepCanEdit?1:0.7}} disabled={!stepCanEdit} value={d.status||"Pending"} onChange={e=>{if(!stepCanEdit)return;const newStatus=e.target.value;onChange(step.id,"status",newStatus);if(newStatus==="Completed"){const uname=currentUser?.name||currentUser?.username||"User";onChange(step.id,"doneBy",uname);onChange(step.id,"lockedAt",todayStr());onChange(step.id,"locked",true);onLogActivity&&onLogActivity("FMS1",null,step.name,null,"Step Completed");}}}>{STATUS_LIST.map(s=><option key={s}>{s}</option>)}</select></div>
+                  <div><label style={lbl}>Status</label><select style={{...sel,opacity:stepCanEdit?1:0.7}} disabled={!stepCanEdit} value={d.status||"Pending"} onChange={e=>{if(!stepCanEdit)return;const newStatus=e.target.value;onChange(step.id,"status",newStatus);if(isFinalSt(newStatus)){const uname=currentUser?.name||currentUser?.username||"User";onChange(step.id,"doneBy",uname);onChange(step.id,"lockedAt",todayStr());onChange(step.id,"locked",true);onLogActivity&&onLogActivity("FMS1",null,step.name,null,newStatus==="N/A"?"Step N/A":"Step Completed");}}}>{STATUS_LIST.map(s=><option key={s}>{s}</option>)}</select></div>
                   {/* Assigned To field hataya gaya — data (assignedTo) jaisa hai waisa rahega */}
                   <div>
                     <label style={lbl}>Planned Date {idx===0&&!d.planned?<span style={{fontSize:9,background:"#EFF6FF",color:"#1E40AF",padding:"1px 5px",borderRadius:4,marginLeft:3}}>Auto on Response</span>:null}</label>
@@ -1616,7 +1618,7 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                   <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",background:"#F1F5F9",border:"1px solid #CBD5E1",borderRadius:9,marginBottom:14}}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                     <div style={{flex:1}}>
-                      <div style={{fontSize:12,fontWeight:700,color:"#374151"}}>Step Locked — Completed by <span style={{color:"#166534"}}>{d.doneBy||"user"}</span>{d.lockedAt?<span style={{color:C.muted,fontWeight:500}}> on {d.lockedAt}</span>:""}</div>
+                      <div style={{fontSize:12,fontWeight:700,color:"#374151"}}>Step Locked — {d.status==="N/A"?"Marked N/A by":"Completed by"} <span style={{color:"#166534"}}>{d.doneBy||"user"}</span>{d.lockedAt?<span style={{color:C.muted,fontWeight:500}}> on {d.lockedAt}</span>:""}</div>
                       <div style={{fontSize:11,color:C.muted,marginTop:1}}>{isAdmin?"Click Unlock above to re-edit.":"Contact Admin to unlock for editing."}</div>
                     </div>
                     {onSyncToSheet&&<button onClick={()=>onSyncToSheet(selBank,step.id)} style={{...btn("outline"),padding:"5px 10px",fontSize:11,flexShrink:0}}>🔄 Sync to Sheet</button>}
@@ -1627,7 +1629,7 @@ function BankWiseFms2Tracker({banks,bankFms2,onChange,canEdit=true,fms2Steps:f2s
                   <div><label style={lbl}>Status</label>
                     <select style={{...sel,opacity:stepCanEdit?1:0.7}} disabled={!stepCanEdit}
                       value={d.status||"Pending"}
-                      onChange={e=>{if(!stepCanEdit)return;const nv=e.target.value;onChange(selBank,step.id,"status",nv);if(nv==="Completed"){onChange(selBank,step.id,"actual",todayStr());doLock();const bl=(banks[selBank]?.bank||"")+(banks[selBank]?.branch?(" – "+banks[selBank].branch):"");onLogActivity&&onLogActivity("FMS2",bl,step.name,null,"Step Completed");}}}>
+                      onChange={e=>{if(!stepCanEdit)return;const nv=e.target.value;onChange(selBank,step.id,"status",nv);if(isFinalSt(nv)){onChange(selBank,step.id,"actual",todayStr());doLock();const bl=(banks[selBank]?.bank||"")+(banks[selBank]?.branch?(" – "+banks[selBank].branch):"");onLogActivity&&onLogActivity("FMS2",bl,step.name,null,nv==="N/A"?"Step N/A":"Step Completed");}}}>
                       {STATUS_LIST_FMS2.map(s=><option key={s}>{s}</option>)}
                     </select>
                   </div>
@@ -3371,11 +3373,11 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       let _crossBankFms2=null; // FMS1 → FMS2 cross link ho to bank-wise planned dates
       const updStep={...p.fms1[stepId],[field]:val};
       // Auto actual date when Completed
-      if(field==="status"&&val==="Completed"&&!updStep.actual){updStep.actual=todayStr();}
+      if(field==="status"&&isFinalSt(val)&&!updStep.actual){updStep.actual=todayStr();}
       let newFms1={...p.fms1,[stepId]:updStep};
       // Auto-chain: only for status/actual changes, NOT subStepsDone
       if(field!=="subStepsDone"){
-        const autoActual=field==="actual"?val:(field==="status"&&val==="Completed"?todayStr():null);
+        const autoActual=field==="actual"?val:(field==="status"&&isFinalSt(val)?todayStr():null);
         if(autoActual){
           // Use step.nextLink if set, else fall back to next in array order
           const curStep=fms1Steps.find(s=>s.id===stepId);
@@ -3404,9 +3406,10 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       // Step "Completed" mark hote hi Google Sheet ki FMS1 tab me bhi
       // Actual date + Doer + Remarks sync karne ke liye payload taiyar karo
       // (bhejna setData ke bahar hoga, neeche)
-      if(field==="status"&&val==="Completed"){
+      if(field==="status"&&isFinalSt(val)){
         const stepDef=fms1Steps.find(s=>s.id===stepId);
         fms1SheetSync={
+          ...(val==="N/A"?{status:"NA"}:{}), // N/A: sheet me Status column ho to "NA" (Completed par pehle jaisa — status nahi bhejte)
           clientJobCode: p.clientJobCode || p.id || "",
           stepName: stepDef?.name || "",
           stepNumber: stepId, // sheet me "Step N" literal text se match karne ke liye
@@ -3513,11 +3516,11 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       allBankTargets(p,bankIdx,stepId,field,val).forEach(bi=>{
       const prevBank=nextBankFms2[bi]||{};
       const updStep={...(prevBank[stepId]||{}),[field]:val};
-      if(field==="status"&&val==="Completed"&&!updStep.actual){updStep.actual=todayStr();}
+      if(field==="status"&&isFinalSt(val)&&!updStep.actual){updStep.actual=todayStr();}
       let newBank={...prevBank,[stepId]:updStep};
       // Auto-chain: only for status/actual, NOT subStepsDone
       if(field!=="subStepsDone"){
-        const autoActual=field==="actual"?val:(field==="status"&&val==="Completed"?todayStr():null);
+        const autoActual=field==="actual"?val:(field==="status"&&isFinalSt(val)?todayStr():null);
         if(autoActual){
           // Use step.nextLink if set, else fall back to next in array order
           let nextId=null;
@@ -10659,16 +10662,16 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
     const sd=d.subStepsDone||{};
     return subs.filter(ss=>!isSubStepOn(sd[ss.id])).length;
   };
-  const markDone=async(t,rmk)=>{
+  const markDone=async(t,rmk,finalSt="Completed")=>{
     if(!canEdit){showToast("You have view-only access. Contact Admin.",false);return;}
-    {const _left=subsLeftOf(t);if(_left>0){showToast(_left+" sub-step"+(_left!==1?"s":"")+" abhi baaki hain — sab tick karke hi Mark Done karein.",false);setConfirm(null);return;}}
+    if(finalSt!=="N/A"){const _left=subsLeftOf(t);if(_left>0){showToast(_left+" sub-step"+(_left!==1?"s":"")+" abhi baaki hain — sab tick karke hi Mark Done karein.",false);setConfirm(null);return;}}
     setBusyKey(t.key);
     try{
       const c=t.c;const today=todayStr();const stepId=t.step.id;
       const finalRemarks=(rmk&&rmk.trim())?rmk.trim():(t.d.remarks||"");
       if(t.stage==="FMS1"){
         const prev=c.fms1||{};
-        const updStep={...(prev[stepId]||{}),status:"Completed",actual:(prev[stepId]&&prev[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
+        const updStep={...(prev[stepId]||{}),status:finalSt,actual:(prev[stepId]&&prev[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
         let nf={...prev,[stepId]:updStep};
         const nx=_nextStepId(fms1Steps,stepId);
         const _lt=linkTarget(fms1Steps.find(s=>s.id===stepId),"fms1");
@@ -10682,15 +10685,15 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
         if(nx!=null&&(!nf[nx]||!nf[nx].planned)) nf={...nf,[nx]:{...(nf[nx]||{}),planned:today}};
         await onSaveCase({...c,fms1:nf});
         }
-        logActivity(c,"FMS1",null,t.step.name,"Step Completed");
-        sendToRawDataSheet("FMS1_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",stepName:t.step.name||"",stepNumber:stepId,doer:uname,actual:updStep.actual,remarks:finalRemarks}).then(resp=>{
+        logActivity(c,"FMS1",null,t.step.name,(finalSt==="N/A"?"Step N/A":"Step Completed"));
+        sendToRawDataSheet("FMS1_UPDATE",{...(finalSt==="N/A"?{status:"NA"}:{}),clientJobCode:c.clientJobCode||c.id||"",stepName:t.step.name||"",stepNumber:stepId,doer:uname,actual:updStep.actual,remarks:finalRemarks}).then(resp=>{
           if(!resp||resp.success===false) console.error("⚠ FMS1 sheet sync (My Tasks) failed:",resp&&resp.error);
         });
       } else {
         const bi=t.bankIdx;
         const allBanks=c.bankFms2||{};
         const prevBank=allBanks[bi]||{};
-        const updStep={...(prevBank[stepId]||{}),status:"Completed",actual:(prevBank[stepId]&&prevBank[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
+        const updStep={...(prevBank[stepId]||{}),status:finalSt,actual:(prevBank[stepId]&&prevBank[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true};
         let nb={...prevBank,[stepId]:updStep};
         const _mergedBanks={...allBanks};const _extraSyncs=[];
         // "All banks" step: baaki banks me bhi Completed (drop / already-locked banks skip)
@@ -10705,11 +10708,11 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
             const bd=allBanks[obi]||{};
             if(Object.entries(bd).some(([sid,x])=>x&&x.status==="Drop Project"&&Number(sid)!==stepId)) return;
             if(bd[stepId]&&bd[stepId].locked===true) return;
-            let nbo={...bd,[stepId]:{...(bd[stepId]||{}),status:"Completed",actual:(bd[stepId]&&bd[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true}};
+            let nbo={...bd,[stepId]:{...(bd[stepId]||{}),status:finalSt,actual:(bd[stepId]&&bd[stepId].actual)||today,remarks:finalRemarks,doneBy:uname,lockedAt:today,locked:true}};
             if(!(_lt2&&_lt2.fms==="fms1")&&nx2!=null&&(!nbo[nx2]||!nbo[nx2].planned)) nbo={...nbo,[nx2]:{...(nbo[nx2]||{}),planned:today}};
             extraBanks[obi]=nbo;
             const lbl=(ob.bank||"")+(ob.branch?(" – "+ob.branch):"");
-            _extraSyncs.push({clientJobCode:c.clientJobCode||c.id||"",bankLabel:lbl,stepNumber:stepId,doer:uname,actual:nbo[stepId].actual,status:mapFms2StatusForSheet("Completed"),remarks:finalRemarks});
+            _extraSyncs.push({clientJobCode:c.clientJobCode||c.id||"",bankLabel:lbl,stepNumber:stepId,doer:uname,actual:nbo[stepId].actual,status:mapFms2StatusForSheet(finalSt),remarks:finalRemarks});
           });
           Object.assign(_mergedBanks,extraBanks);
         }
@@ -10724,15 +10727,15 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
         if(nx!=null&&(!nb[nx]||!nb[nx].planned)) nb={...nb,[nx]:{...(nb[nx]||{}),planned:today}};
         await onSaveCase({...c,bankFms2:{..._mergedBanks,[bi]:nb}});
         }
-        logActivity(c,"FMS2",t.bankLabel,t.step.name,"Step Completed");
-        sendToRawDataSheet("FMS2_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",bankLabel:t.bankLabel,stepNumber:stepId,doer:uname,actual:updStep.actual,status:mapFms2StatusForSheet("Completed"),remarks:finalRemarks}).then(resp=>{
+        logActivity(c,"FMS2",t.bankLabel,t.step.name,(finalSt==="N/A"?"Step N/A":"Step Completed"));
+        sendToRawDataSheet("FMS2_UPDATE",{clientJobCode:c.clientJobCode||c.id||"",bankLabel:t.bankLabel,stepNumber:stepId,doer:uname,actual:updStep.actual,status:mapFms2StatusForSheet(finalSt),remarks:finalRemarks}).then(resp=>{
           if(!resp||resp.success===false) console.error("⚠ FMS2 sheet sync (My Tasks) failed:",resp&&resp.error);
         }).then(async()=>{
           // "All banks" step ke baaki banks — ek-ek karke sheet sync
           for(const pl of _extraSyncs){const r=await sendToRawDataSheet("FMS2_UPDATE",pl);if(!r||r.success===false)console.error("⚠ FMS2 sheet sync (My Tasks, "+pl.bankLabel+") failed:",r&&r.error);}
         });
       }
-      showToast("✓ "+t.step.name+" — marked Completed");
+      showToast("✓ "+t.step.name+" — marked "+finalSt+" · locked");
     }catch(e){
       console.error("My Tasks mark done failed:",e);
       showToast("Save failed: "+(e&&e.message?e.message:"try again"),false);
@@ -11005,11 +11008,11 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
             ):null;})()}
             <label style={lbl}>Remarks (optional)</label>
             <textarea value={remark} onChange={e=>setRemark(e.target.value)} rows={3} style={{...inp,resize:"vertical"}} placeholder="Add a remark..."/>
-            <div style={{fontSize:11,color:C.muted,marginTop:8}}>{stSel==="Completed"?<>Done by <strong>{uname}</strong> · {todayStr()} · Step will be locked after completion.</>:<>Status <strong>{stSel}</strong> set hoga · step lock nahi hoga.</>}</div>
+            <div style={{fontSize:11,color:C.muted,marginTop:8}}>{isFinalSt(stSel)?<>{stSel==="N/A"?"Marked N/A":"Done"} by <strong>{uname}</strong> · {todayStr()} · Step will be locked{stSel==="N/A"?" (N/A)":" after completion"}.</>:<>Status <strong>{stSel}</strong> set hoga · step lock nahi hoga.</>}</div>
             <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:16}}>
               <button style={btn("outline")} disabled={!!busyKey} onClick={()=>{setConfirm(null);setStSel("Completed");}}>Cancel</button>
-              {(()=>{const isDone=stSel==="Completed";const off=!!busyKey||(isDone&&subsLeftOf(confirm)>0);return(
-              <button style={{...btn(isDone?"success":"primary"),opacity:off?0.6:1}} disabled={off} onClick={()=>isDone?markDone(confirm,remark):setStepStatus(confirm,stSel,remark)}><Ic n="check" s={14} c="#fff"/>{busyKey?"Saving…":(isDone?"Mark Done":"Save Status")}</button>
+              {(()=>{const isDone=stSel==="Completed";const isNA=stSel==="N/A";const off=!!busyKey||(isDone&&subsLeftOf(confirm)>0);return(
+              <button style={{...btn(isDone?"success":"primary"),opacity:off?0.6:1}} disabled={off} onClick={()=>(isDone||isNA)?markDone(confirm,remark,stSel):setStepStatus(confirm,stSel,remark)}><Ic n="check" s={14} c="#fff"/>{busyKey?"Saving…":(isDone?"Mark Done":isNA?"Mark N/A & Lock":"Save Status")}</button>
               );})()}
             </div>
           </div>
