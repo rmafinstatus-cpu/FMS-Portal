@@ -9003,22 +9003,57 @@ function BackupRestorePanel({cases,users,fms1Steps,fms2Steps,extraFms,dashboards
 // Multiple Project / Case select — search + checkbox list (User Management)
 function CaseMultiSelect({cases,value,onChange,error,height=190}){
   const [q,setQ]=useState("");
+  const [tlF,setTlF]=useState("");      // Team Leader filter ("" = sab, "__none__" = TL khaali)
+  const [onlySel,setOnlySel]=useState(false);
   const sel=Array.isArray(value)?value:[];
-  const list=(cases||[]).filter(cs=>{const t=q.trim().toLowerCase();return !t||(cs.clientName||"").toLowerCase().includes(t)||(cs.id||"").toLowerCase().includes(t)||(cs.clientJobCode||"").toLowerCase().includes(t);});
+  const tlOf=(cs)=>String((cs&&cs.teamLeader)||"").trim();
+  // TL list (naam ke saath kitne projects) — spelling/space alag ho to bhi ek hi group
+  const tlOpts=useMemo(()=>{const m={};(cases||[]).forEach(cs=>{const t=tlOf(cs);if(!t)return;const k=_nk(t);if(!m[k])m[k]={label:t,n:0};m[k].n++;});return Object.entries(m).map(([k,v])=>({k,...v})).sort((a,b)=>a.label.localeCompare(b.label));},[cases]);
+  const noTlN=(cases||[]).filter(cs=>!tlOf(cs)).length;
+  const list=(cases||[]).filter(cs=>{
+    if(tlF==="__none__"){if(tlOf(cs))return false;}
+    else if(tlF&&_nk(tlOf(cs))!==tlF) return false;
+    if(onlySel&&!sel.includes(cs.id)) return false;
+    const t=q.trim().toLowerCase();
+    return !t||(cs.clientName||"").toLowerCase().includes(t)||(cs.id||"").toLowerCase().includes(t)||(cs.clientJobCode||"").toLowerCase().includes(t)||tlOf(cs).toLowerCase().includes(t);
+  });
   const toggle=(id)=>onChange(sel.includes(id)?sel.filter(x=>x!==id):[...sel,id]);
+  const listIds=list.map(cs=>cs.id);
+  const listSelN=listIds.filter(id=>sel.includes(id)).length;
+  const allListOn=listIds.length>0&&listSelN===listIds.length;
+  // Filtered list ko jodna / hatana — baaki (filter ke bahar) selection waisa hi rehta hai
+  const selectList=()=>onChange([...sel,...listIds.filter(id=>!sel.includes(id))]);
+  const unselectList=()=>{const set=new Set(listIds);onChange(sel.filter(id=>!set.has(id)));};
+  const filtered=!!(tlF||q.trim()||onlySel);
+  const chip=(on)=>({padding:"4px 10px",borderRadius:20,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",border:"1.5px solid "+(on?C.primary:C.border),background:on?C.primary:"#fff",color:on?"#fff":C.text,whiteSpace:"nowrap"});
   return(
     <div style={{border:"1.5px solid "+(error?"#EF4444":C.border),borderRadius:9,background:"#FAFBFF",overflow:"hidden"}}>
       <div style={{display:"flex",gap:8,alignItems:"center",padding:"8px 10px",borderBottom:"1px solid "+C.border,background:"#fff",flexWrap:"wrap"}}>
-        <input style={{flex:1,minWidth:140,padding:"7px 10px",border:"1px solid "+C.border,borderRadius:7,fontSize:12,outline:"none",fontFamily:"inherit",boxSizing:"border-box"}} placeholder="Search client / project ID / job code..." value={q} onChange={e=>setQ(e.target.value)}/>
+        <input style={{flex:1,minWidth:140,padding:"7px 10px",border:"1px solid "+C.border,borderRadius:7,fontSize:12,outline:"none",fontFamily:"inherit",boxSizing:"border-box"}} placeholder="Search client / project ID / job code / TL..." value={q} onChange={e=>setQ(e.target.value)}/>
+        <select value={tlF} onChange={e=>setTlF(e.target.value)} title="Team Leader wise filter" style={{padding:"7px 8px",border:"1px solid "+(tlF?C.primary:C.border),borderRadius:7,fontSize:12,fontFamily:"inherit",color:C.text,background:tlF?"#EFF6FF":"#fff",maxWidth:220,fontWeight:tlF?700:500}}>
+          <option value="">All Team Leaders ({(cases||[]).length})</option>
+          {tlOpts.map(o=><option key={o.k} value={o.k}>{o.label} ({o.n})</option>)}
+          {noTlN>0&&<option value="__none__">— TL set nahi — ({noTlN})</option>}
+        </select>
         <span style={{fontSize:11,fontWeight:700,color:sel.length?C.primary:C.muted,whiteSpace:"nowrap"}}>{sel.length} selected</span>
-        {sel.length>0&&<button type="button" onClick={()=>onChange([])} style={{background:"none",border:"none",color:"#B91C1C",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",padding:"2px 4px"}}>Clear</button>}
+        {sel.length>0&&<button type="button" onClick={()=>{if(window.confirm("Saare "+sel.length+" selected projects hata dein?"))onChange([]);}} style={{background:"none",border:"none",color:"#B91C1C",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",padding:"2px 4px"}}>Clear all</button>}
+      </div>
+      <div style={{display:"flex",gap:6,alignItems:"center",padding:"6px 10px",borderBottom:"1px solid "+C.border,background:"#F8FAFC",flexWrap:"wrap"}}>
+        <label style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:12,fontWeight:700,color:C.text,cursor:listIds.length?"pointer":"default"}}>
+          <input type="checkbox" disabled={!listIds.length} checked={allListOn} ref={el=>{if(el)el.indeterminate=listSelN>0&&!allListOn;}} onChange={()=>allListOn?unselectList():selectList()} style={{width:15,height:15,cursor:"pointer"}}/>
+          {allListOn?"Unselect":"Select all"} {filtered?"filtered":""} ({listIds.length})
+        </label>
+        <span style={{fontSize:11,color:C.muted}}>{listSelN} / {listIds.length} is list me selected</span>
+        <button type="button" style={{...chip(onlySel),marginLeft:"auto"}} onClick={()=>setOnlySel(v=>!v)}>{onlySel?"✓ ":""}Sirf selected dikhao</button>
+        {filtered&&<button type="button" style={chip(false)} onClick={()=>{setTlF("");setQ("");setOnlySel(false);}}>Filter hatao</button>}
       </div>
       <div style={{maxHeight:height,overflowY:"auto"}}>
         {list.length===0&&<div style={{padding:"12px",fontSize:12,color:C.muted,textAlign:"center"}}>No project found</div>}
-        {list.map(cs=>{const on=sel.includes(cs.id);return(
+        {list.map(cs=>{const on=sel.includes(cs.id);const tl=tlOf(cs);return(
           <label key={cs.id} style={{display:"flex",alignItems:"center",gap:9,padding:"7px 12px",cursor:"pointer",borderBottom:"1px solid #EEF1F6",background:on?"#EFF6FF":"transparent"}}>
             <input type="checkbox" checked={on} onChange={()=>toggle(cs.id)} style={{width:15,height:15,cursor:"pointer",flexShrink:0}}/>
-            <span style={{fontSize:12,fontWeight:on?700:500,color:C.text,minWidth:0,wordBreak:"break-word"}}>{cs.clientName} <span style={{fontFamily:"monospace",fontSize:10,color:C.muted}}>({cs.id})</span></span>
+            <span style={{fontSize:12,fontWeight:on?700:500,color:C.text,minWidth:0,wordBreak:"break-word",flex:1}}>{cs.clientName} <span style={{fontFamily:"monospace",fontSize:10,color:C.muted}}>({cs.id})</span></span>
+            {tl&&<span style={{fontSize:10,fontWeight:700,color:"#5B21B6",background:"#F5F3FF",border:"1px solid #DDD6FE",borderRadius:20,padding:"1px 8px",whiteSpace:"nowrap",flexShrink:0}}>{tl}</span>}
           </label>
         );})}
       </div>
