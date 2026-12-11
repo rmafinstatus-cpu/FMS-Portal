@@ -381,6 +381,14 @@ const getSheetWebhookUrl = () => {
 function sendLogToSheet(entry) {
   // Team & Doers: Log sheet column J "Doer" = us step / sub-step ka assigned doer
   if (entry && entry.doer === undefined) { try { entry = { ...entry, doer: _logDoerFor(entry) }; } catch (_) {} }
+  // Log sheet "Project Name" (Client Name ke baad) — entry me na ho to project se le lo
+  if (entry && entry.projectName === undefined) {
+    try {
+      const cases = ((window.__FMS_FIREBASE__ || {}).cases) || [];
+      const c = cases.find(x => (entry.caseId && x.id === entry.caseId) || (_nk(x.clientJobCode) && _nk(x.clientJobCode) === _nk(entry.clientJobCode)));
+      entry = { ...entry, projectName: (c && c.projectName) || "" };
+    } catch (_) { entry = { ...entry, projectName: "" }; }
+  }
   if (entry && entry.action === "Sub-step Unchecked") {
     return sendToRawDataSheet("LOG_REMOVE", { ...entry, matchAction: "Sub-step Checked" });
   }
@@ -3618,6 +3626,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       clientJobCode: data.clientJobCode || data.id || "",
       caseId: data.id,
       clientName: data.clientName || "",
+      projectName: data.projectName || "",
       fmsStage,
       bankLabel: bankLabel || "",
       stepName: stepName || "",
@@ -10809,7 +10818,7 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
   const groupChips=(()=>{const keys=["fms1","fms2"];tasks.forEach(t=>{if(!keys.includes(t.group))keys.push(t.group);});return keys.map(k=>({key:k,label:groupName(k),n:tasks.filter(t=>t.group===k).length}));})();
 
   const logActivity=(c,fmsStage,bankLabel,stepName,action,subStepName)=>{
-    const entry={clientJobCode:c.clientJobCode||c.id||"",caseId:c.id,clientName:c.clientName||"",fmsStage,bankLabel:bankLabel||"",stepName:stepName||"",subStepName:subStepName||"",action,user:uname,timestamp:new Date().toLocaleString("en-IN")};
+    const entry={clientJobCode:c.clientJobCode||c.id||"",caseId:c.id,clientName:c.clientName||"",projectName:c.projectName||"",fmsStage,bankLabel:bankLabel||"",stepName:stepName||"",subStepName:subStepName||"",action,user:uname,timestamp:new Date().toLocaleString("en-IN")};
     sendLogToSheet(entry);
     onAddActivityLog&&onAddActivityLog(entry);
   };
