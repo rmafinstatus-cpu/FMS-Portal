@@ -3307,6 +3307,23 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   // My Tasks "Mark Done" / dusre user ka update overwrite na ho.
   const baseRef=useRef(data);
   const dataRef=useRef(data); dataRef.current=data;
+  // Sheet sync queue — setData ka updater React 18 me turant nahi chalta (batching), isliye
+  // updater ke andar bana payload yahan rakhte hain aur render ke BAAD (effect me) bhejte hain.
+  // Pehle closure variable se bhejte the — updater late chalne par payload khaali reh jaata tha
+  // aur Actual sheet me sirf "Sync to Sheet" dabane par jaata tha.
+  const pendingSheetSyncRef=useRef(new Map());
+  const queueSheetSync=(kind,payload)=>{pendingSheetSyncRef.current.set(kind+"|"+JSON.stringify(payload),{kind,payload});};
+  useEffect(()=>{
+    if(!pendingSheetSyncRef.current.size) return;
+    const items=[...pendingSheetSyncRef.current.values()];
+    pendingSheetSyncRef.current=new Map();
+    const f1=items.filter(x=>x.kind==="fms1").map(x=>x.payload);
+    const f2=items.filter(x=>x.kind==="fms2").map(x=>x.payload);
+    f1.forEach(pl=>sendFms1SyncRef.current&&sendFms1SyncRef.current(pl));
+    if(f2.length&&sendFms2SyncRef.current) sendFms2SyncRef.current(f2);
+  },[data]);
+  const sendFms1SyncRef=useRef(null);
+  const sendFms2SyncRef=useRef(null);
   const cRef=useRef(c); cRef.current=c;
   const lastRemoteRef=useRef(c);
   const saveTimerRef=useRef(null);
@@ -3387,7 +3404,6 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
   const fms1Done=p1===100;
 
   const updFms1=(stepId,field,val)=>{
-    let fms1SheetSync=null; // agar step Completed hua, is turn ke baad webhook bhejna hai
     setData(p=>{
       let _crossBankFms2=null; // FMS1 → FMS2 cross link ho to bank-wise planned dates
       const updStep={...p.fms1[stepId],[field]:val};
@@ -3427,7 +3443,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       // (bhejna setData ke bahar hoga, neeche)
       if(field==="status"&&isFinalSt(val)){
         const stepDef=fms1Steps.find(s=>s.id===stepId);
-        fms1SheetSync={
+        queueSheetSync("fms1",{
           ...(val==="N/A"?{status:"NA"}:{}), // N/A: sheet me Status column ho to "NA" (Completed par pehle jaisa — status nahi bhejte)
           clientJobCode: p.clientJobCode || p.id || "",
           stepName: stepDef?.name || "",
@@ -3435,11 +3451,14 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
           doer: currentUser?.name || currentUser?.username || "",
           actual: updStep.actual || todayStr(),
           remarks: updStep.remarks || "",
-        };
+        });
       }
       return _crossBankFms2?{...p,fms1:newFms1,bankFms2:_crossBankFms2}:{...p,fms1:newFms1};
     });
-    if(fms1SheetSync){
+  };
+  // FMS1 sheet sync (queue se, render ke baad) — response handling pehle jaisa
+  sendFms1SyncRef.current=(fms1SheetSync)=>{
+    {
       sendToRawDataSheet("FMS1_UPDATE",fms1SheetSync).then(resp=>{
         if(!resp){
           console.error("⚠ FMS1 sheet sync — no response received (wrong URL or network failure).");
@@ -3525,10 +3544,9 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       }
     })();
   };
+  sendFms2SyncRef.current=sendFms2Sync;
   const updBankFms2=(bankIdx,stepId,field,val)=>{
-    let fms2SheetSyncs=[]; // status change hote hi sheet-sync payloads taiyar karo (bhejna setData ke bahar)
     setData(p=>{
-      fms2SheetSyncs=[];
       let curFms1=p.fms1||{};let fms1Changed=false; // FMS2 → FMS1 cross link ho to FMS1 planned date
       const nextBankFms2={...(p.bankFms2||{})};
       const curStep=fms2Steps.find(s=>s.id===stepId);
@@ -3570,7 +3588,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
         const sheetStatus=mapFms2StatusForSheet(val);
         if(sheetStatus){
           const bankObj=(p.form2Data&&p.form2Data.banks&&p.form2Data.banks[bi])||{};
-          fms2SheetSyncs.push({
+          queueSheetSync("fms2",{
             clientJobCode: p.clientJobCode || p.id || "",
             bankLabel: (bankObj.bank||"") + (bankObj.branch?(" – "+bankObj.branch):""),
             stepNumber: stepId, // sheet me "Step N" literal text se match karne ke liye
@@ -3585,7 +3603,7 @@ function CaseDetail({c,onBack,onSave,onDelete,canEdit=true,isAdmin=false,fms1Ste
       });
       return fms1Changed?{...p,fms1:curFms1,bankFms2:nextBankFms2}:{...p,bankFms2:nextBankFms2};
     });
-    sendFms2Sync(fms2SheetSyncs);
+    // bhejna: queue → effect (render ke baad) — sendFms2Sync wahi purana
   };
   // Manual re-sync — already-locked FMS2 steps ko bina unlock/status-badle
   // dubara sheet me bhejne ke liye (jaise Job Code baad me set hua ho)
