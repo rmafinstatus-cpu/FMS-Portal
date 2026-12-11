@@ -2496,6 +2496,7 @@ const DEFAULT_TEAM_CFG={...{"levels": ["Team Leader", "Assistant", "Sr. Article"
   userDoer:{},             // portal user id → doer naam ("" = naam se auto match, "__none__" = koi nahi)
   unassignedToLinked:true, // doer mode: jis kaam ka doer set nahi, wo project se linked users ko dikhe
   tlSeesTeam:false,        // doer mode: Team Leader ko apni team ke saare pending tasks (doer naam ke saath)
+  userTaskOpts:{},         // user-wise (Default se alag): {linked,mine,team,unassigned} — na ho to upar wali Default setting
   sheetDoer:true,          // step shuru hone par Sheet ke Doer column me doer naam
   logDoer:true,            // Log sheet me "Doer Assigned" rows (column J = Doer)
   completeDoer:"assigned", // step complete par Sheet Doer: "assigned" (matrix doer) | "user" (mark done karne wala, purana)
@@ -3112,8 +3113,13 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg,users}){
         const opt=(on)=>({padding:"12px 14px",border:"1.5px solid "+(on?C.primary:"#E2E8F0"),background:on?"#EFF6FF":"#fff",borderRadius:10,cursor:"pointer",display:"flex",gap:10,alignItems:"flex-start",flex:"1 1 260px"});
         const names=teamAllNames(cfg);
         const linkedN=pUsers.filter(u=>userDoerName(u,cfg)).length;
+        const OPT_COLS=[["linked","Linked projects","User Management me link kiye projects ke saare pending steps"],["mine","Apne tasks","Jinka abhi ka doer ye user hai (kisi bhi project me)"],["team","Team (TL)","Team Leader ho to apni team ke saare pending kaam"],["unassigned","Bina-doer","Linked projects ke wo kaam jinka doer set nahi"]];
+        const setOpt=(u,k,v)=>upd(c=>{const cur=userTaskOpts(u,c);const n={linked:cur.linked,mine:cur.mine,team:cur.team,unassigned:cur.unassigned,[k]:v};c.userTaskOpts={...(c.userTaskOpts||{}),[u.id]:n};return c;});
+        const resetOpt=(u)=>upd(c=>{const m={...(c.userTaskOpts||{})};delete m[u.id];c.userTaskOpts=m;return c;});
+        const ck={width:16,height:16,cursor:"pointer",accentColor:C.primary};
         return <div style={card}>
-          <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:10}}>User ke "My Tasks" me kya dikhe</div>
+          <div style={{fontSize:13,fontWeight:800,color:C.text,marginBottom:2}}>User ke "My Tasks" me kya dikhe — Default</div>
+          <div style={{fontSize:11,color:C.muted,marginBottom:10}}>Sab users par lagu, jab tak neeche table me kisi user ke liye alag check mark set na ho.</div>
           <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:12}}>
             <label style={opt(!dm)}><input type="radio" checked={!dm} onChange={()=>upd(c=>{c.taskMode="linked";return c;})} style={{marginTop:2}}/>
               <span><span style={{fontSize:13,fontWeight:800,color:C.text}}>Linked projects (pehle jaisa)</span><br/><span style={{fontSize:11,color:C.muted}}>User Management me link kiye projects ke saare pending steps</span></span></label>
@@ -3140,9 +3146,16 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg,users}){
             Har portal user ko uske <strong>Doer naam</strong> se jodein. <strong>Auto</strong> = User Management ka naam aur Team Hierarchy ka naam same ho to apne aap. Naam alag ho (jaise "Mohd. Mustaqueem" ↔ "Mustaqueem Sir") to dropdown se chunein.
             {dm&&linkedN<pUsers.length&&<strong style={{color:"#B45309"}}> ⚠ {pUsers.length-linkedN} user linked nahi — unhe sirf bina-doer wale kaam dikhenge.</strong>}
           </div>
+          <div style={{fontSize:12,color:C.muted,lineHeight:1.7,marginBottom:10,background:"#F5F3FF",border:"1px solid #DDD6FE",borderRadius:10,padding:"10px 12px"}}>
+            <strong style={{color:"#5B21B6"}}>User-wise check mark:</strong> har user ke liye alag chun sakte ho ki uske My Tasks me kya dikhe — ek ya kai (sabka jod dikhega).
+            {" "}<span style={{display:"inline-block",fontSize:10,fontWeight:800,padding:"1px 7px",borderRadius:20,background:"#F1F5F9",color:"#475569"}}>Default</span> = upar wali setting ·{" "}
+            <span style={{display:"inline-block",fontSize:10,fontWeight:800,padding:"1px 7px",borderRadius:20,background:"#EDE9FE",color:"#5B21B6"}}>Custom</span> = is user ke liye alag ("↺" se wapas Default). Save ke baad lagu.
+          </div>
           <div style={{overflowX:"auto",border:"1px solid #E2E8F0",borderRadius:10}}>
-            <table style={{width:"100%",borderCollapse:"collapse",minWidth:560}}>
-              <thead><tr>{["Portal user","Login","Doer naam","Status"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+            <table style={{width:"100%",borderCollapse:"collapse",minWidth:980}}>
+              <thead><tr>{["Portal user","Login","Doer naam","Status"].map(h=><th key={h} style={th}>{h}</th>)}
+                {OPT_COLS.map(([k,l,t])=><th key={k} title={t} style={{...th,textAlign:"center",background:"#F5F3FF",color:"#5B21B6"}}>{l}</th>)}
+                <th style={{...th,textAlign:"center",background:"#F5F3FF",color:"#5B21B6"}}>Setting</th></tr></thead>
               <tbody>{pUsers.map(u=>{
                 const raw=String(((cfg.userDoer||{})[u.id])||"");const auto=autoDoerForUser(u,cfg);const eff=userDoerName(u,cfg);
                 const missing=raw&&raw!=="__none__"&&!names.includes(raw);
@@ -3156,8 +3169,23 @@ function TeamDoersPage({fms1Steps,fms2Steps,onSaveCfg,users}){
                     <option value="__none__">— Koi nahi —</option>
                   </select></td>
                   <td style={{...td,whiteSpace:"nowrap",fontWeight:700,fontSize:12,color:eff?"#166534":"#B45309"}}>{eff?"✅ "+eff:"⚠ Linked nahi"}</td>
+                  {(()=>{const o=userTaskOpts(u,cfg);const isTLu=!!eff&&tlTeamsOf(eff,cfg,true).length>0;const none=!o.linked&&!o.mine&&!o.team&&!o.unassigned;
+                    const needDoer=(o.mine||o.team)&&!eff;
+                    return <>
+                      {OPT_COLS.map(([k,l,t])=>{const dis=k==="team"&&!isTLu&&!o.team;return(
+                        <td key={k} style={{...td,textAlign:"center",background:o.custom?"#FCFAFF":undefined}} title={dis?"Ye user kisi team ka Team Leader nahi (Team Hierarchy)":t}>
+                          {dis?<span style={{color:"#CBD5E1"}}>—</span>:<input type="checkbox" style={ck} checked={!!o[k]} onChange={e=>setOpt(u,k,e.target.checked)}/>}
+                        </td>);})}
+                      <td style={{...td,textAlign:"center",whiteSpace:"nowrap"}}>
+                        {o.custom
+                          ?<span style={{display:"inline-flex",alignItems:"center",gap:5}}><span style={{fontSize:10,fontWeight:800,padding:"2px 8px",borderRadius:20,background:"#EDE9FE",color:"#5B21B6"}}>Custom</span><button type="button" title="Wapas Default" onClick={()=>resetOpt(u)} style={{border:"1px solid #DDD6FE",background:"#fff",borderRadius:6,cursor:"pointer",fontSize:12,padding:"1px 6px",color:"#5B21B6"}}>↺</button></span>
+                          :<span style={{fontSize:10,fontWeight:800,padding:"2px 8px",borderRadius:20,background:"#F1F5F9",color:"#475569"}}>Default</span>}
+                        {none&&<div style={{fontSize:10,fontWeight:700,color:"#B91C1C",marginTop:3}}>⚠ Kuch nahi dikhega</div>}
+                        {needDoer&&<div style={{fontSize:10,fontWeight:700,color:"#B45309",marginTop:3}}>⚠ Doer naam jodein</div>}
+                      </td>
+                    </>;})()}
                 </tr>;})}
-                {!pUsers.length&&<tr><td style={{...td,color:C.muted}} colSpan={4}>Koi "user" role ka login nahi (User Management).</td></tr>}
+                {!pUsers.length&&<tr><td style={{...td,color:C.muted}} colSpan={9}>Koi "user" role ka login nahi (User Management).</td></tr>}
               </tbody>
             </table>
           </div>
@@ -10772,35 +10800,49 @@ function buildMyTasks(cases,fms1Steps,fms2Steps,onlyCurrent){
 const teamAllNames=(cfg)=>[...new Set([...Object.values((cfg&&cfg.members)||{}).flatMap(m=>Object.values(m||{})),...((cfg&&cfg.tasks)||[]).flatMap(t=>Object.values(t.doers||{}))].map(x=>String(x||"").trim()).filter(Boolean))].sort();
 const autoDoerForUser=(u,cfg)=>{const k=_nk(u&&u.name);if(!k)return "";return teamAllNames(cfg).find(n=>_nk(n)===k)||"";};
 // Kis team ka Team Leader (Team Hierarchy ka pehla level) ye doer hai — "TL view" ON ho tabhi
-const tlTeamsOf=(me,cfg)=>{const k=_nk(me);if(!k||!cfg||!cfg.tlSeesTeam)return [];const l0=(cfg.levels&&cfg.levels[0])||"Team Leader";return (cfg.teams||[]).filter(tm=>_nk(((cfg.members||{})[tm]||{})[l0])===k);};
+const tlTeamsOf=(me,cfg,force)=>{const k=_nk(me);if(!k||!cfg||!(force||cfg.tlSeesTeam))return [];const l0=(cfg.levels&&cfg.levels[0])||"Team Leader";return (cfg.teams||[]).filter(tm=>_nk(((cfg.members||{})[tm]||{})[l0])===k);};
 function userDoerName(u,cfg){
   if(!u||!cfg) return "";
   const v=String(((cfg.userDoer||{})[u.id])||"").trim();
   if(v==="__none__") return "";
   return v||autoDoerForUser(u,cfg);
 }
+// User ke My Tasks me kya dikhe — user-wise check mark (userTaskOpts) ya Default (upar wali setting)
+// linked = linked projects ke saare pending · mine = jinka doer khud · team = TL ki team ke · unassigned = bina-doer (linked projects)
+const defaultTaskOpts=(cfg)=>cfg&&cfg.taskMode==="doer"
+  ?{linked:false,mine:true,team:!!cfg.tlSeesTeam,unassigned:cfg.unassignedToLinked!==false}
+  :{linked:true,mine:false,team:false,unassigned:false};
+function userTaskOpts(u,cfg){
+  const o=u&&cfg&&(cfg.userTaskOpts||{})[u.id];
+  if(o&&typeof o==="object") return {linked:!!o.linked,mine:!!o.mine,team:!!o.team,unassigned:!!o.unassigned,custom:true};
+  return {...defaultTaskOpts(cfg),custom:false};
+}
+const taskOptsNeedDoer=(o)=>!!(o&&(o.mine||o.team||o.unassigned));
 function myTaskList({allCases,linkedCases,linkedIds,fms1Steps,fms2Steps,onlyCurrent,cfg,user}){
   const ids=linkedIds||[];
-  if(!cfg||cfg.taskMode!=="doer") return {mode:"linked",me:"",tasks:ids.length?buildMyTasks(linkedCases,fms1Steps,fms2Steps,onlyCurrent):[]};
+  const o=userTaskOpts(user,cfg||{});
+  // Sirf "Linked projects" — bilkul pehle jaisa
+  if(!cfg||!taskOptsNeedDoer(o)) return {mode:"linked",me:"",opts:o,tasks:(o.linked&&ids.length)?buildMyTasks(linkedCases,fms1Steps,fms2Steps,onlyCurrent):[]};
   const me=userDoerName(user,cfg);const meK=_nk(me);
-  const toLinked=cfg.unassignedToLinked!==false;
-  const tlTeams=tlTeamsOf(me,cfg);
+  const tlTeams=o.team?tlTeamsOf(me,cfg,true):[];
   const tasks=[];
   buildMyTasks(allCases,fms1Steps,fms2Steps,onlyCurrent).forEach(t=>{
     let r={name:""};
     try{r=currentDoer(t.c,cfg,t.stage==="FMS1"?"f1":"f2",t.step,t.d)||{name:""};}catch(_){r={name:""};}
-    if(r.name&&meK&&_nk(r.name)===meK){tasks.push(t);return;}
+    const isMine=!!(r.name&&meK&&_nk(r.name)===meK);
+    if(o.mine&&isMine){tasks.push(t);return;}
     // Team Leader view: apni team (project ki Doer Team) ke baaki pending kaam
-    if(tlTeams.length){let tm="";try{tm=caseTeam(t.c,cfg);}catch(_){tm="";}if(tm&&tlTeams.includes(tm)){tasks.push({...t,teamTask:true,teamDoer:r.name||""});return;}}
-    if(!r.name&&toLinked&&ids.includes(t.c.id)) tasks.push({...t,unassigned:true});
+    if(tlTeams.length&&!isMine){let tm="";try{tm=caseTeam(t.c,cfg);}catch(_){tm="";}if(tm&&tlTeams.includes(tm)){tasks.push({...t,teamTask:true,teamDoer:r.name||""});return;}}
+    if(o.linked&&ids.includes(t.c.id)){tasks.push(r.name?t:{...t,unassigned:true});return;}
+    if(o.unassigned&&!r.name&&ids.includes(t.c.id)) tasks.push({...t,unassigned:true});
   });
-  return {mode:"doer",me,tlTeams,tasks};
+  return {mode:"doer",me,opts:o,tlTeams,tasks};
 }
 
 function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Steps,currentUser,canEdit,onSaveCase,onAddActivityLog,onOpenCase}){
   const teamCfg=useTeamCfg();
   const tcReady=!!_teamShared.data;
-  const doerMode=teamCfg.taskMode==="doer";
+  const doerMode=taskOptsNeedDoer(userTaskOpts(currentUser,teamCfg));
   const cases=doerMode?(allCases||casesIn):casesIn;
   const bp=useBreakpoint();
   const isMob=bp==="mobile";
@@ -11033,7 +11075,7 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
 
   const chip=(on)=>({padding:"7px 14px",borderRadius:9,border:"1.5px solid "+(on?C.primary:"#DDE3EE"),background:on?"#EFF6FF":"#fff",color:on?C.primary:C.muted,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"});
 
-  if(doerMode&&!tcReady){
+  if(!tcReady&&(doerMode||!_teamShared.data)){
     return <div style={{background:"#fff",borderRadius:14,padding:"40px 24px",textAlign:"center",color:C.muted,fontSize:13,boxShadow:"0 2px 12px rgba(21,87,160,0.08)"}}>Loading your tasks…</div>;
   }
   if(doerMode&&!_mt.me&&!tasks.length){
@@ -11079,7 +11121,7 @@ function MyTasks({cases:casesIn,allCases,linkedIds,linkedCount,fms1Steps,fms2Ste
         </div>
       </div>
       <div style={{fontSize:11,color:C.muted,marginBottom:12}}>
-        {doerMode?<><strong style={{color:C.primary}}>{isTL?"Team Leader view — "+_mt.me+" · "+_mt.tlTeams.join(", "):"Tasks assigned to "+(_mt.me||"you")}</strong>{" · "}</>:null}{onlyCurrent?"Showing the current (next pending) step of each project / bank.":"Showing every pending step."}{!canEdit&&" · View-only access — you cannot mark tasks done."}
+        {doerMode?<><strong style={{color:C.primary}}>{isTL?"Team Leader view — "+_mt.me+" · "+_mt.tlTeams.join(", "):"Tasks assigned to "+(_mt.me||"you")}{_mt.opts&&_mt.opts.linked?" + linked projects":""}</strong>{" · "}</>:null}{onlyCurrent?"Showing the current (next pending) step of each project / bank.":"Showing every pending step."}{!canEdit&&" · View-only access — you cannot mark tasks done."}
       </div>
 
       {groups.length===0?(
@@ -11684,7 +11726,7 @@ const updateProjectStatusCfg = (newCfg) => {
   if(currentUser.role==="user"){
     const myUnread=(firestoreMessages||[]).filter(m=>m.toId===currentUser.id&&!m.read).length;
     const showDetail=page==="detail"&&selCase;
-    const myTaskCount=(_teamCfgRoot.taskMode==="doer"&&!_teamShared.data)?0:myTaskList({allCases:allCases||[],linkedCases:cases,linkedIds:_linkedIds,fms1Steps,fms2Steps,onlyCurrent:true,cfg:_teamCfgRoot,user:_liveUser}).tasks.length;
+    const myTaskCount=(taskOptsNeedDoer(userTaskOpts(_liveUser,_teamCfgRoot))&&!_teamShared.data)?0:myTaskList({allCases:allCases||[],linkedCases:cases,linkedIds:_linkedIds,fms1Steps,fms2Steps,onlyCurrent:true,cfg:_teamCfgRoot,user:_liveUser}).tasks.length;
     const bell=(
       <button onClick={()=>nav("inbox")} title="Messages" style={{position:"relative",display:"inline-flex",alignItems:"center",justifyContent:"center",width:isMob?36:40,height:isMob?34:36,background:myUnread?"rgba(245,158,11,0.25)":"rgba(255,255,255,0.1)",border:"1px solid "+(myUnread?"rgba(245,158,11,0.6)":"rgba(255,255,255,0.22)"),borderRadius:9,cursor:"pointer"}}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
